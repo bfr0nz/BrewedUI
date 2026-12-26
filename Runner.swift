@@ -1,0 +1,148 @@
+import Foundation
+
+enum BrewCommand: Sendable {
+  case config, standard, outdated, installed, update
+  case upgrade([Cask])
+  case pin(Cask)
+  case doctor, missing, unused, preview, cache, cleanup
+
+  var arguments: [String] {
+    switch self {
+    case .pin(let c): [c.pinned ? "unpin" : "pin", "--cask", c.target]
+    case .cache: ["--cache"]
+    case .doctor: ["doctor"]
+    case .missing: ["missing"]
+    case .unused: ["autoremove", "--dry-run"]
+    case .preview: ["cleanup", "--dry-run"]
+    case .cleanup: ["cleanup"]
+    case .config: ["config"]
+    case .standard: ["outdated", "--cask", "--json=v2"]
+    case .outdated: ["outdated", "--cask", "--greedy", "--json=v2"]
+    case .installed: ["info", "--installed", "--cask", "--json=v2"]
+    case .update: ["update"]
+    case .upgrade(let targets):
+      ["upgrade", "--cask", "--yes"] + (targets.contains(where: \.needsGreedy) ? ["--greedy"] : [])
+        + targets.map(\.target)
+    }
+  }
+  func validate() throws {
+    if case .pin(let c) = self, !c.valid { throw Brew.Failure(message: "Invalid pin target.") }
+    if case .upgrade(let targets) = self {
+      guard !targets.isEmpty,
+        targets.allSatisfy({ $0.valid && $0.outdated && !$0.pinned && !$0.disabled })
+      else {
+        throw Brew.Failure(message: "Invalid upgrade selection. Refresh the cask list.")
+      }
+    }
+  }
+}
+
+extension Brew {
+  static let path = "/opt/homebrew/bin/brew"
+  static func validToken(_ token: String) -> Bool {
+    guard let first = token.utf8.first, first != 45, first != 46, token.utf8.count <= 255 else {
+      return false
+    }
+    return token.utf8.allSatisfy {
+      (97...122).contains($0) || (48...57).contains($0) || "-_.+@".utf8.contains($0)
+    }
+  }
+
+  static var environment: [String: String] {
+    var env = [
+      "HOMEBREW_NO_ANALYTICS": "1",
+      "PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin",
+      "HOME": FileManager.default.homeDirectoryForCurrentUser.path,
+      "USER": NSUserName(), "LOGNAME": NSUserName(),
+      "LANG": "en_US.UTF-8", "HOMEBREW_NO_AUTO_UPDATE": "1",
+      "HOMEBREW_NO_COLOR": "1", "GIT_TERMINAL_PROMPT": "0",
+    ]
+    if let xdg = ProcessInfo.processInfo.environment["XDG_CONFIG_HOME"], xdg.hasPrefix("/") {
+      env["XDG_CONFIG_HOME"] = xdg
+    }
+    return env
+  }
+
+  // Continue draining both streams even when the retained output hits the limit.
+  private static func drain(_ handle: FileHandle, limit: Int) async -> (String, Bool) {
+    await withCheckedContinuation { continuation in
+      DispatchQueue.global(qos: .utility).async {
+        var data = Data()
+        var truncated = false
+        while true {
+          let part = handle.availableData
+          if part.isEmpty { break }
+          let space = limit - data.count
+          if part.count > space { truncated = true }
+          data.append(part.prefix(space))
+        }
+        continuation.resume(returning: (String(decoding: data, as: UTF8.self), truncated))
+      }
+    }
+  }
+
+  static func hasIncompleteResults(_ details: String) -> Bool {
+    details.split(separator: "\n").contains { line in
+      let lower = line.lowercased()
+      return lower.contains("error:") || lower.contains("using cached")
+        || lower.contains("failed to") || lower.contains("untrusted")
+        || lower.contains("falling back") || lower.contains("download failed")
+    }
+  }
+
+  static func run(_ command: BrewCommand) async throws -> String {
+    try command.validate()
+    let executable = URL(fileURLWithPath: path)
+    let resolved = executable.resolvingSymlinksInPath()
+    guard resolved.path.hasPrefix("/opt/homebrew/"),
+      FileManager.default.isExecutableFile(atPath: path),
+      let attributes = try? FileManager.default.attributesOfItem(atPath: resolved.path),
+      attributes[.type] as? FileAttributeType == .typeRegular,
+      let bits = attributes[.posixPermissions] as? Int, bits & 0o002 == 0
+    else {
+      throw Failure(
+        message: "Check the Apple Silicon Homebrew installation and file permissions at " + path)
+    }
+    let p = Process()
+    let output = Pipe()
+    let errors = Pipe()
+    let args = command.arguments
+    let json = args.contains("--json=v2")
+    p.executableURL = executable
+    p.arguments = args
+    var env = environment
+    let preferences = policy()
+    if preferences.noAuto { env["HOMEBREW_NO_UPGRADE_AUTO_UPDATES_CASKS"] = "1" }
+    if preferences.noQuit { env["HOMEBREW_NO_UPGRADE_QUIT_CASKS"] = "1" }
+    switch command {
+    case .cleanup, .preview: env["HOMEBREW_NO_AUTOREMOVE"] = "1"
+    default: break
+    }
+    if case .upgrade = command { env["HOMEBREW_NO_INSTALL_CLEANUP"] = "1" }
+    if case .standard = command {
+      env["HOMEBREW_FORCE_API_AUTO_UPDATE"] = "1"
+    }
+    p.environment = env
+    p.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
+    p.standardInput = FileHandle.nullDevice
+    p.standardOutput = output
+    p.standardError = errors
+    try p.run()
+    async let stdout = drain(output.fileHandleForReading, limit: json ? 32 * 1024 * 1024 : 131072)
+    async let stderr = drain(errors.fileHandleForReading, limit: 131072)
+    let ((result, overflow), (details, errOverflow)) = await (stdout, stderr)
+    p.waitUntilExit()
+    let notice = overflow || errOverflow ? "\n[Output truncated]" : ""
+    guard p.terminationStatus == 0 else {
+      throw Failure(
+        message:
+          "brew \(args.joined(separator:" ")) exited with \(p.terminationStatus)\n\(json ? "" : result)\n\(details)\(notice)"
+      )
+    }
+    if json && (errOverflow || hasIncompleteResults(details)) {
+      throw Failure(message: "Homebrew could not verify all results.\n" + details)
+    }
+    if json && overflow { throw Failure(message: "Homebrew inventory exceeded 32 MiB.") }
+    return json ? result : result + details + notice
+  }
+}

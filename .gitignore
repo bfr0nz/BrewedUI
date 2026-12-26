@@ -1,0 +1,4 @@
+BrewedUI.app/
+.checks/
+.DS_Store
+.build.*/

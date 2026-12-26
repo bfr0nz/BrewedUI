@@ -1,0 +1,175 @@
+import SwiftUI
+
+typealias LocalState<T> = SwiftUI.State<T>
+
+extension Cask {
+  var notes: URL? {
+    let links = [
+      "1password": "https://releases.1password.com/mac/",
+      "antigravity": "https://antigravity.google/docs/changelog/",
+      "discord": "https://discord.com/tags/changelog",
+      "google-chrome": "https://chromereleases.googleblog.com/",
+      "protonvpn": "https://protonvpn.com/support/release-notes-macos",
+      "chatgpt": "https://help.openai.com/en/articles/9703738-macos-app-release-notes",
+    ]
+    if let url = links[target] { return URL(string: url) }
+    if let home = homepage, home.host == "github.com", home.pathComponents.count == 3 {
+      return home.appendingPathComponent("releases")
+    }
+    return nil
+  }
+  @MainActor var isRunning: Bool {
+    guard !path.isEmpty else { return false }
+    let bundleID = Bundle(path: path)?.bundleIdentifier
+    return NSWorkspace.shared.runningApplications.contains {
+      $0.bundleURL?.path == path || (bundleID != nil && $0.bundleIdentifier == bundleID)
+    }
+  }
+}
+
+struct AppIcon: View {
+  let c: Cask
+  var body: some View {
+    if c.path.isEmpty {
+      Image(systemName: "shippingbox").font(.title)
+    } else {
+      Image(nsImage: NSWorkspace.shared.icon(forFile: c.path)).resizable()
+    }
+  }
+}
+
+struct Actions: View {
+  @ObservedObject var library: Library
+  let c: Cask
+  var body: some View {
+    Menu {
+      if let url = c.notes { Link("Release Notes ↗", destination: url) }
+      if let url = c.homepage { Link("Publisher Website ↗", destination: url) }
+      Divider()
+      if library.holds.status(c) != nil {
+        Button("Resume Updates") { library.hold(c) }
+      }
+      if c.outdated && !c.pinned {
+        if c.latest != "latest" && library.holds.skipped[c.target] != c.latest {
+          Button("Skip Version " + c.latest) { library.hold(c, skip: true) }
+        }
+        Menu("Snooze") {
+          Button("Until Tomorrow") { snooze(1) }
+          Button("For One Week") { snooze(7) }
+          Button("Choose Date…") { library.snoozing = c }
+        }
+      }
+      Button(c.pinned ? "Unpin in Homebrew…" : "Pin in Homebrew…") {
+        library.command = Command(operation: .pin(c))
+      }
+    } label: {
+      Image(systemName: "ellipsis.circle").font(.title3)
+    }
+    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().disabled(!library.idle)
+    .accessibilityLabel("Actions for " + c.name).help("Release information and update controls")
+  }
+  func snooze(_ days: Int) {
+    if let date = Calendar.current.date(byAdding: .day, value: days, to: Date()) {
+      library.hold(c, until: date)
+    }
+  }
+}
+
+struct Snooze: View {
+  @ObservedObject var library: Library
+  let c: Cask
+  @LocalState private var date = Date().addingTimeInterval(86400)
+  var body: some View {
+    VStack(alignment: .leading, spacing: 18) {
+      Text("Snooze " + c.name).font(.title2.bold())
+      DatePicker("Resume updates", selection: $date, in: Date()...)
+      HStack {
+        Spacer()
+        Button("Cancel") { library.snoozing = nil }.keyboardShortcut(.cancelAction)
+        Button("Snooze") {
+          library.hold(c, until: date)
+          library.snoozing = nil
+        }.buttonStyle(.borderedProminent)
+      }
+    }.padding(24)
+  }
+}
+
+struct Review: View {
+  @ObservedObject var library: Library
+  let action: Command
+  var compact = false
+  var cancel: () -> Void
+  var confirm: () -> Void
+  var body: some View {
+    VStack(alignment: .leading, spacing: 14) {
+      Text(action.title + "?").font(.title2.bold())
+      Text(action.detail).fixedSize(horizontal: false, vertical: true)
+      if library.inv.noQuit && !action.targets.isEmpty {
+        Text("Homebrew is configured to leave running apps open. Close them first.")
+          .foregroundStyle(amber)
+      }
+      let running = action.targets.filter(\.isRunning)
+      if !running.isEmpty {
+        Label(
+          "Running now · " + running.map(\.name).joined(separator: ", "),
+          systemImage: "exclamationmark.triangle.fill"
+        ).foregroundStyle(amber).fixedSize(horizontal: false, vertical: true)
+      }
+      ScrollView {
+        VStack(alignment: .leading, spacing: 8) {
+          ForEach(action.targets) { c in
+            Text(c.name + " · " + c.installed + " → " + c.latest)
+          }
+          Text(action.text).font(.system(.callout, design: .monospaced))
+          if case .cleanup = action.operation {
+            Text("HOMEBREW_NO_AUTOREMOVE=1 · Unused dependencies will be kept.").font(.caption)
+            Text(library.health?.preview ?? "").font(.caption)
+          }
+        }.textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+      }.frame(height: compact ? 115 : 166).padding(10).background(
+        Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 9))
+      HStack {
+        Spacer()
+        Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
+        Button(action.title, action: confirm).buttonStyle(.borderedProminent).disabled(
+          !library.busy.isEmpty)
+      }
+    }.padding(compact ? 16 : 24).frame(width: compact ? 360 : 500)
+  }
+}
+
+struct QueueView: View {
+  @ObservedObject var library: Library
+  var body: some View {
+    if library.jobs.isEmpty {
+      ContentUnavailableView(
+        "No upgrades queued", systemImage: "list.bullet.rectangle",
+        description: Text("Choose apps in Updates to start a queue."))
+    } else {
+      let count = library.jobs.filter { $0.state == .done || $0.state == .failed || $0.state == .skipped }.count
+      ProgressView(value: Double(count), total: Double(library.jobs.count)) {
+        Text("\(count) of \(library.jobs.count) finished")
+      }.padding(.bottom, 15)
+      List(library.jobs) { job in
+        HStack {
+          AppIcon(c: job.cask).frame(width: 36, height: 36)
+          VStack(alignment: .leading) {
+            Text(job.cask.name).bold()
+            Text(job.cask.installed + " → " + job.cask.latest).font(.caption).foregroundStyle(
+              .secondary)
+          }
+          Spacer()
+          if job.state == .running { ProgressView().controlSize(.small) }
+          Text(job.state.rawValue).foregroundStyle(
+            job.state == .failed ? Color.red : job.state == .done ? Color.green : Color.secondary)
+          if job.state == .failed {
+            Button("Retry") { library.retry(job) }.disabled(
+              !library.idle || !library.ready.contains { $0.target == job.id })
+          }
+        }.padding(.vertical, 6)
+      }.listStyle(.plain)
+      Button("View command output") { library.page = .history }
+    }
+  }
+}
