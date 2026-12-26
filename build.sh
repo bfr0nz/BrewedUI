@@ -17,12 +17,12 @@ cat > "$dest/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>BrewedUI</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>App</string>
-<key>CFBundleShortVersionString</key><string>0.4.1</string>
+<key>CFBundleShortVersionString</key><string>0.5.0</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict></plist>
 PLIST
-swiftc -O -swift-version 6 -warnings-as-errors -target arm64-apple-macos14 -parse-as-library App.swift Controls.swift Health.swift Management.swift HealthView.swift Popover.swift Settings.swift Schedule.swift Library.swift Runner.swift Policy.swift Brew.swift -o "$dest/MacOS/BrewedUI"
+swiftc -O -swift-version 6 -warnings-as-errors -target arm64-apple-macos14 -parse-as-library App.swift Discovery.swift DiscoveryView.swift Controls.swift Health.swift Management.swift HealthView.swift Popover.swift Settings.swift Schedule.swift Library.swift Runner.swift Policy.swift Brew.swift -o "$dest/MacOS/BrewedUI"
 codesign --force --options runtime --sign - "$tmp/BrewedUI.app"
 codesign --verify --strict "$tmp/BrewedUI.app"
 test "$(lipo -archs "$dest/MacOS/BrewedUI")" = arm64

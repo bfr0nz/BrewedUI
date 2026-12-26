@@ -1,16 +1,28 @@
 # BrewedUI
 
-**Homebrew cask updates, right in your Mac’s menu bar.**
+**Discover, install and update Mac apps with Homebrew.**
 
-See which apps have updates, compare versions, and choose what to upgrade before Homebrew closes anything. BrewedUI is a native SwiftUI app for Apple Silicon Macs, including MacBook Air and MacBook Pro.
+BrewedUI is a native SwiftUI cask manager for Apple Silicon Macs. Find apps you downloaded yourself, bring eligible ones under Homebrew management, and check for updates from your MacBook’s menu bar. You choose what changes and when.
 
-[Build on your Mac](#build-on-your-mac) · [User guide](docs/USER_GUIDE.md) · [Design principles](PRINCIPLES.md) · [Homebrew compatibility](HOMEBREW_COMPATIBILITY.md)
+[Build on your Mac](#build-on-your-mac) · [What’s new in 0.5.0](CHANGELOG.md) · [User guide](docs/USER_GUIDE.md) · [Design principles](PRINCIPLES.md) · [Compatibility](HOMEBREW_COMPATIBILITY.md)
 
-![BrewedUI in dark mode with two apps selected, one snoozed and one release skipped](docs/images/updates.png)
+## New in 0.5.0 · Discover
 
-*BrewedUI 0.4.1 · Preview images use sample apps, versions and diagnostic results.*
+![Discover showing Review Adoption for existing apps and Install for new apps](docs/images/discover.png)
+
+*Discover in 0.5.0. All screenshots use sample data. The update, menu bar and health previews below show 0.4.1.*
+
+**Already have the app?** Open **Discover → Outside Homebrew**. BrewedUI compares your Applications folders with Homebrew’s records and puts adoption candidates first. Choose **Review Adoption…** to see how Homebrew would manage the existing copy in place.
+
+**Looking for something new?** Search **App catalog** by name, cask token or description. Check the publisher’s site, see the destination and review Homebrew’s dry run before installing.
+
+**Changed your mind?** Cancel at the preview. If you approve, BrewedUI checks the plan again and stops if it changed. Homebrew can still decline adoption. BrewedUI never forces a replacement.
+
+[How matching works and what each status means](docs/USER_GUIDE.md#discover-and-adopt-apps)
 
 ## Pick the right moment to upgrade
+
+![BrewedUI in dark mode with two apps selected, one snoozed and one release skipped](docs/images/updates.png)
 
 <picture><img align="right" width="286" src="docs/images/menu.png" alt="Menu bar popover with individual upgrades, Upgrade All and a shortcut to Health"></picture>
 
@@ -40,7 +52,7 @@ A large cache doesn’t tell you how much space you can reclaim. **Health** show
 
 ## Build on your Mac
 
-**0.4.1 is a source preview.** The build script creates a locally signed app. There is no notarized download or BrewedUI cask in this release.
+**0.5.0 is a source preview.** The build script creates a locally signed app. There is no notarized download or BrewedUI cask in this release.
 
 You’ll need an Apple Silicon Mac running macOS 14 or later, [Homebrew](https://brew.sh/) at `/opt/homebrew/bin/brew`, and a Swift 6 toolchain with the macOS SDK. If Apple’s Command Line Tools are missing, run `xcode-select --install` and finish the installation first.
 
@@ -51,16 +63,18 @@ cd BrewedUI
 open BrewedUI.app
 ```
 
+Already building from this checkout? Quit BrewedUI, run `git pull --ff-only` on `main`, then rerun `./build.sh` and `open BrewedUI.app`. If you keep a copy in Applications, replace it with the new build.
+
 Start with **Installed** to see apps managed as Homebrew casks. Press **⌘R** to check for updates. **Update Homebrew** refreshes Homebrew and its taps. **Upgrade All** targets every eligible cask across your library, including apps hidden by search.
 
 Close the window to keep the mug in your menu bar. Quit BrewedUI to stop scheduled checks.
 
 ## Explore the project
 
-- [User guide](docs/USER_GUIDE.md) covers the five update modes, holds, notifications and troubleshooting.
+- [User guide](docs/USER_GUIDE.md) covers installation, adoption, the five update modes, holds, notifications and troubleshooting.
 - [Compatibility notes](HOMEBREW_COMPATIBILITY.md) map the interface to Homebrew commands and explain their limits.
 - [Development guide](CONTRIBUTING.md) covers the code, tests and contribution workflow.
-- [What changed](CHANGELOG.md) follows the project through 0.4.1.
+- [What changed](CHANGELOG.md) follows the project through 0.5.0.
 - [Report a bug or suggest a feature](https://github.com/bfr0nz/BrewedUI/issues). Remove private paths and credentials before sharing output.
 
-BrewedUI is an independent project for managing installed casks. Formula management and discovering new apps are outside this preview.
+BrewedUI is an independent project for Homebrew casks. Formula management is outside this preview.

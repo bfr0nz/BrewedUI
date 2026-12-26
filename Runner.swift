@@ -3,11 +3,19 @@ import Foundation
 enum BrewCommand: Sendable {
   case config, standard, outdated, installed, update
   case upgrade([Cask])
+  case inspect(String)
+  case install(Installation, dryRun: Bool)
   case pin(Cask)
   case doctor, missing, unused, preview, cache, cleanup
 
   var arguments: [String] {
     switch self {
+    case .inspect(let token): ["info", "--cask", "--json=v2", "homebrew/cask/" + token]
+    case .install(let plan, let dryRun):
+      ["install", "--cask", "--yes"] + (dryRun ? ["--dry-run"] : [])
+        + (plan.existing == nil ? [] : ["--adopt"]) + [
+          "--appdir=" + plan.directory, plan.app.target,
+        ]
     case .pin(let c): [c.pinned ? "unpin" : "pin", "--cask", c.target]
     case .cache: ["--cache"]
     case .doctor: ["doctor"]
@@ -26,6 +34,15 @@ enum BrewCommand: Sendable {
     }
   }
   func validate() throws {
+    if case .inspect(let token) = self, !Brew.validToken(token) {
+      throw Brew.Failure(message: "Invalid cask token.")
+    }
+    if case .install(let plan, let dryRun) = self {
+      guard plan.valid, dryRun || !plan.preview.isEmpty else {
+        throw Brew.Failure(message: "Missing installation preview.")
+      }
+      try plan.checkDestination()
+    }
     if case .pin(let c) = self, !c.valid { throw Brew.Failure(message: "Invalid pin target.") }
     if case .upgrade(let targets) = self {
       guard !targets.isEmpty,
@@ -115,6 +132,9 @@ extension Brew {
     if preferences.noAuto { env["HOMEBREW_NO_UPGRADE_AUTO_UPDATES_CASKS"] = "1" }
     if preferences.noQuit { env["HOMEBREW_NO_UPGRADE_QUIT_CASKS"] = "1" }
     switch command {
+    case .install:
+      env["HOMEBREW_NO_INSTALL_UPGRADE"] = "1"
+      env["HOMEBREW_NO_INSTALL_CLEANUP"] = "1"
     case .cleanup, .preview: env["HOMEBREW_NO_AUTOREMOVE"] = "1"
     default: break
     }
@@ -127,16 +147,23 @@ extension Brew {
     p.standardInput = FileHandle.nullDevice
     p.standardOutput = output
     p.standardError = errors
+    // Register for termination before launch. A child may close both pipes before it exits.
+    let (exit, completion) = AsyncStream<Int32>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    p.terminationHandler = { task in
+      completion.yield(task.terminationStatus)
+      completion.finish()
+    }
     try p.run()
     async let stdout = drain(output.fileHandleForReading, limit: json ? 32 * 1024 * 1024 : 131072)
     async let stderr = drain(errors.fileHandleForReading, limit: 131072)
     let ((result, overflow), (details, errOverflow)) = await (stdout, stderr)
-    p.waitUntilExit()
+    var iterator = exit.makeAsyncIterator()
+    guard let status = await iterator.next() else {throw Failure(message:"Homebrew ended without an exit status.")}
     let notice = overflow || errOverflow ? "\n[Output truncated]" : ""
-    guard p.terminationStatus == 0 else {
+    guard status == 0 else {
       throw Failure(
         message:
-          "brew \(args.joined(separator:" ")) exited with \(p.terminationStatus)\n\(json ? "" : result)\n\(details)\(notice)"
+          "brew \(args.joined(separator:" ")) exited with \(status)\n\(json ? "" : result)\n\(details)\(notice)"
       )
     }
     if json && (errOverflow || hasIncompleteResults(details)) {

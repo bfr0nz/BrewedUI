@@ -14,6 +14,8 @@ struct Command: Identifiable {
   }
   var title: String {
     switch operation {
+    case .install(let plan, _):
+      return (plan.existing == nil ? "Install " : "Adopt ") + plan.app.name
     case .pin(let c): return (c.pinned ? "Unpin " : "Pin ") + c.name
     case .cleanup: return "Clean Up"
     case .update: return "Update Homebrew"
@@ -22,6 +24,13 @@ struct Command: Identifiable {
   }
   var detail: String {
     switch operation {
+    case .install(let plan, _):
+      return
+        (plan.existing == nil
+        ? "Homebrew will download and install this app."
+        : "Homebrew will try to manage the existing app in place. Future upgrades and removal will be handled by Homebrew. Adoption can fail if the files differ.")
+        + " Dependencies may be installed."
+        + (plan.app.helpers ? " This cask also includes command-line helpers." : "")
     case .pin(let c):
       return c.pinned
         ? "Homebrew can upgrade this cask again."
@@ -114,6 +123,11 @@ extension Library {
       }
       let label = "$ brew " + step.arguments.joined(separator: " ")
       do {
+        if case .install(let plan, false) = step {
+          guard !plan.preview.isEmpty, try await plan.preflight() == plan.preview else {
+            throw Brew.Failure(message: "Installation plan changed. Review it again.")
+          }
+        }
         if case .cleanup = step {
           let fresh = try await run(.preview)
           guard let health, health.canClean, health.preview == fresh else {
@@ -122,9 +136,11 @@ extension Library {
           }
         }
         let output = try await run(step)
-        let skipped = jobIndex != nil && output.split(separator:"\n").contains {line in
-          line.hasPrefix("Warning: Not upgrading ") || line.hasPrefix("Not upgrading ")
-        }
+        let skipped =
+          jobIndex != nil
+          && output.split(separator: "\n").contains { line in
+            line.hasPrefix("Warning: Not upgrading ") || line.hasPrefix("Not upgrading ")
+          }
         if let jobIndex { jobs[jobIndex].state = skipped ? .skipped : .done }
         appendLog(label + "\n" + output + (skipped ? "\nSkipped" : "\nCompleted"))
       } catch {

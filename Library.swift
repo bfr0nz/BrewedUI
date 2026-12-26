@@ -3,6 +3,7 @@ import Foundation
 
 enum Page: String, CaseIterable {
   case installed = "Installed"
+  case discover = "Discover"
   case updates = "Updates"
   case health = "Health"
   case queue = "Upgrade queue"
@@ -12,6 +13,7 @@ enum Page: String, CaseIterable {
   var symbol: String {
     switch self {
     case .installed: "square.grid.2x2"
+    case .discover: "safari"
     case .updates: "arrow.down.circle"
     case .health: "heart.text.square"
     case .queue: "list.bullet.rectangle"
@@ -37,6 +39,9 @@ enum Page: String, CaseIterable {
       schedule.start(self)
     }
   }
+  @Published var discovery = Discovery()
+  @Published var catalogMode = false
+  @Published var discoveryMessage = ""
   @Published var holds = Holds()
   @Published var selected = Set<String>()
   @Published var jobs = [Job]()
@@ -83,11 +88,19 @@ enum Page: String, CaseIterable {
     Task {
       if let action {
         await execute(action)
+        if case .install = action.operation { discovery.checked = nil }
         busy = "Checking casks…"
       }
       do {
         let snapshot = try await Brew.scan(cached: cached)
         inv = snapshot
+        if let action, case .install(let plan, _) = action.operation, problem.isEmpty {
+          if snapshot.casks.contains(where: { $0.id == plan.app.id && $0.target == plan.app.id }) {
+            discoveryMessage = plan.app.name + " is now managed by Homebrew."
+          } else {
+            problem = "Homebrew did not confirm the installation. See Activity."
+          }
+        }
         selected.formIntersection(ready.map(\.target))
         log =
           cached

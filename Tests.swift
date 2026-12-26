@@ -10,6 +10,7 @@ import Foundation
         id: id, name: id, installed: "1", latest: version, path: "", automatic: auto,
         pinned: pinned, outdated: outdated)
     }
+    try discoveryChecks()
     let list = [
       mock("regular"), mock("self-updating", auto: true), mock("pinned", pinned: true),
       mock("current", outdated: false), mock("rolling", version: "latest"),
@@ -182,5 +183,63 @@ import Foundation
     print(
       "Passed. Read", inv.casks.count, "casks,", inv.casks.filter(\.outdated).count,
       "outdated. Greedy:", inv.global, inv.source, inv.greedy, inv.version)
+  }
+}
+
+extension Checks {
+  @MainActor static func discoveryChecks() throws {
+    let row: [String: Any] = [
+      "token": "demo-app", "name": ["Demo"], "version": "2.0", "tap": "homebrew/cask",
+      "artifacts": [
+        ["uninstall": [["quit": "org.example.demo"]]],
+        ["app": ["Demo.app"], "target": "/Applications/Demo.app"],
+      ],
+    ]
+    let c = try Discovery.decode(JSONSerialization.data(withJSONObject: [row]))[0]
+    let app = LocalApp(
+      path: "/Applications/Demo.app", bundleID: "org.example.demo", version: "2", build: "42",
+      receipt: false)
+    let store = LocalApp(
+      path: app.path, bundleID: app.bundleID, version: "2", build: "42", receipt: true)
+    let unrelated = LocalApp(
+      path: app.path, bundleID: "org.example.another", version: "2", build: "42", receipt: false)
+    let nested = LocalApp(
+      path: "/Applications/Tools/Demo.app", bundleID: app.bundleID, version: "2", build: "42",
+      receipt: false)
+    var d = Discovery(local: [app], catalog: [c])
+    d.index()
+    precondition(d.candidate(for: app) == c)
+    precondition(!c.matches(store) && !c.matches(unrelated) && !c.matches(nested))
+    d.managed.insert(app.path)
+    precondition(d.outside.isEmpty && d.candidate(for: app) == nil)
+    d.managed = []
+    d.catalog.append(c)
+    d.index()
+    precondition(d.candidate(for: app) == nil)
+    var invalid = row
+    invalid["tap"] = "other/tap"
+    precondition(CatalogApp(invalid) == nil)
+    invalid = row
+    invalid["disabled"] = true
+    precondition(CatalogApp(invalid) == nil)
+    invalid = row
+    invalid["artifacts"] = [["pkg": ["Demo.pkg"]]]
+    precondition(CatalogApp(invalid) == nil)
+    let adoption = Installation(app: c, existing: app)
+    let install = Installation(app: c, existing: nil)
+    let dry = BrewCommand.install(adoption, dryRun: true).arguments
+    precondition(
+      dry == [
+        "install", "--cask", "--yes", "--dry-run", "--adopt", "--appdir=/Applications",
+        "homebrew/cask/demo-app",
+      ])
+    let live = BrewCommand.install(install, dryRun: false)
+    precondition(!live.arguments.contains("--adopt") && !live.arguments.contains("--force"))
+    precondition((try? live.validate()) == nil)
+    precondition((try? adoption.checkDestination()) == nil)
+    let model = Library()
+    model.command = Command(operation: .install(adoption, dryRun: false))
+    model.command = nil
+    precondition(model.busy.isEmpty && model.log.isEmpty)
   }
 }

@@ -2,6 +2,27 @@
 
 These milestones describe the source in this repository. Version numbers refer to the app, not downloadable installers.
 
+## 0.5.0 · Discover and install
+
+### Discover
+
+- Scan both Applications folders on demand. Search local apps by name or bundle ID and reveal a copy in Finder.
+- Search supported official single-app casks by name, token or description. See what Homebrew already manages and which apps are present locally.
+- Match apps on your Mac. If a catalog refresh fails, keep the last catalog in memory and show a warning.
+
+### Installation and adoption
+
+- Preview a new install or ask Homebrew to adopt a matching app in its current folder. Review one app at a time, including its destination, possible helpers and exact command.
+- Withhold adoption for ambiguous matches, duplicate copies, Apple apps and apps with App Store receipts. Block regular installation when a related copy is detected.
+- Recheck local metadata, cask details and the dry run after approval. Stop on a changed plan and verify the official cask appears in the refreshed inventory before reporting success.
+
+### Reliability and testing
+
+- Wait asynchronously for the Homebrew process to exit, even if its output streams close early.
+- Run isolated integration scenarios from `./test.sh`, including cancellation, changed previews, failed installs, adoption, offline recovery and large command output.
+
+This is a source preview for Apple Silicon Macs running macOS 14 or later. See the [build instructions](README.md#build-on-your-mac) and [adoption guide](docs/USER_GUIDE.md#discover-and-adopt-apps).
+
 ## 0.4.1 · Homebrew compatibility
 
 - Compare standard and greedy update results, including self-updating apps Homebrew can check directly.

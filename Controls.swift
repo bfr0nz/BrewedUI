@@ -121,13 +121,27 @@ struct Review: View {
           ForEach(action.targets) { c in
             Text(c.name + " · " + c.installed + " → " + c.latest)
           }
+          if case .install(let plan, _) = action.operation {
+            Text(plan.app.target + " · " + plan.app.version).bold()
+            if let app = plan.existing {
+              Text(app.path + " · " + app.version)
+              Text("Bundle ID · " + app.bundleID)
+              if NSWorkspace.shared.runningApplications.contains(where: {
+                $0.bundleIdentifier == app.bundleID
+              }) {
+                Text("Running now · Quit the app before adopting.").foregroundStyle(amber)
+              }
+            }
+            if let site = plan.app.homepage { Link(site.absoluteString, destination: site) }
+            Text(plan.preview).font(.system(.caption, design: .monospaced))
+          }
           Text(action.text).font(.system(.callout, design: .monospaced))
           if case .cleanup = action.operation {
             Text("HOMEBREW_NO_AUTOREMOVE=1 · Unused dependencies will be kept.").font(.caption)
             Text(library.health?.preview ?? "").font(.caption)
           }
         }.textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-      }.frame(height: compact ? 115 : 166).padding(10).background(
+      }.frame(height: compact ? 115 : 208).padding(10).background(
         Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 9))
       HStack {
         Spacer()
@@ -147,7 +161,9 @@ struct QueueView: View {
         "No upgrades queued", systemImage: "list.bullet.rectangle",
         description: Text("Choose apps in Updates to start a queue."))
     } else {
-      let count = library.jobs.filter { $0.state == .done || $0.state == .failed || $0.state == .skipped }.count
+      let count = library.jobs.filter {
+        $0.state == .done || $0.state == .failed || $0.state == .skipped
+      }.count
       ProgressView(value: Double(count), total: Double(library.jobs.count)) {
         Text("\(count) of \(library.jobs.count) finished")
       }.padding(.bottom, 15)

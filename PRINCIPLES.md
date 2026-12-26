@@ -16,7 +16,7 @@ Explain network and permission boundaries in the [privacy notes](PRIVACY.md). Us
 
 ## User control
 
-Discovery can run on a schedule. Installation, upgrades, removals, cleanup and changes to Homebrew policy require explicit approval. Show the command and its scope first. Never expand a selection silently. Explain when Homebrew can change dependencies or quit an app.
+Update checks can run on a schedule. Keep the local app scan and catalog in Discover on demand. Require a unique match before offering adoption and leave ambiguous copies alone. Installation, upgrades, removals, cleanup and changes to Homebrew policy require explicit approval. Show the command and its scope first. Never expand a selection silently. Explain when Homebrew can change dependencies or quit an app.
 
 Make local choices easy to undo. Distinguish a snooze inside BrewedUI from a pin that also affects Terminal. Preserve warnings and command output so people can investigate unexpected results.
 

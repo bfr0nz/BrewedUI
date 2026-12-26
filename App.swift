@@ -46,7 +46,9 @@ struct Dashboard: View {
             .red
           ).padding(.bottom, 12)
         }
-        if library.page == .health {
+        if library.page == .discover {
+          DiscoveryView(library: library)
+        } else if library.page == .health {
           HealthView(library: library)
         } else if library.page == .queue {
           QueueView(library: library)
@@ -147,6 +149,8 @@ struct Dashboard: View {
           if !library.busy.isEmpty {
             ProgressView().controlSize(.small)
             Text(library.busy)
+          } else if library.page == .discover {
+            Text("Local applications and official Homebrew casks")
           } else if let date = library.inv.checked {
             Image(
               systemName: library.ready.isEmpty ? "checkmark.circle.fill" : "arrow.down.circle.fill"
@@ -161,21 +165,29 @@ struct Dashboard: View {
         }.font(.callout).foregroundStyle(.secondary)
       }
       Spacer()
-      Button {
-        library.perform()
-      } label: {
-        Image(systemName: "arrow.clockwise")
-      }.keyboardShortcut("r").help("Check installed casks again")
-      Button("Update Homebrew") { library.command = Command(operation: .update) }.help(
-        "Refresh Homebrew and package definitions")
-      if library.page == .updates && !library.selectedReady.isEmpty {
-        Button("Upgrade Selected (\(library.selectedReady.count))") {
-          library.stage(library.selectedReady)
-        }.buttonStyle(.borderedProminent)
+      if library.page == .discover {
+        Button {
+          library.discover(refresh: true)
+        } label: {
+          Label("Rescan", systemImage: "arrow.clockwise")
+        }.keyboardShortcut("r")
       } else {
-        Button("Upgrade All") { library.stage(library.ready) }.buttonStyle(.borderedProminent)
-          .disabled(library.ready.isEmpty || library.inv.checked == nil).help(
-            "Upgrade all eligible casks, including hidden search results")
+        Button {
+          library.perform()
+        } label: {
+          Image(systemName: "arrow.clockwise")
+        }.keyboardShortcut("r").help("Check installed casks again")
+        Button("Update Homebrew") { library.command = Command(operation: .update) }.help(
+          "Refresh Homebrew and package definitions")
+        if library.page == .updates && !library.selectedReady.isEmpty {
+          Button("Upgrade Selected (\(library.selectedReady.count))") {
+            library.stage(library.selectedReady)
+          }.buttonStyle(.borderedProminent)
+        } else {
+          Button("Upgrade All") { library.stage(library.ready) }.buttonStyle(.borderedProminent)
+            .disabled(library.ready.isEmpty || library.inv.checked == nil).help(
+              "Upgrade all eligible casks, including hidden search results")
+        }
       }
     }.controlSize(.large).disabled(!library.idle).padding(.bottom, 23)
   }

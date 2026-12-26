@@ -11,6 +11,8 @@ BrewedUI has no account system, analytics service, advertising SDK or remote bac
 
 ## When the network is used
 
+Opening Discover downloads the [official cask catalog](https://formulae.brew.sh/api/cask.json) over HTTPS using an ephemeral session. Rescan requests a fresh catalog. If the download fails, BrewedUI can reuse the last successful catalog in memory until you quit. Scheduled update checks do not trigger Discover scans. Matching and search run locally. BrewedUI does not upload your app inventory, paths, bundle IDs or search terms. It reads application metadata, file identity and App Store receipt presence in the two Applications folders. Reviewing a specific app invokes Homebrew for its official cask and a dry run.
+
 BrewedUI invokes your installed Homebrew. Homebrew can contact its API, tap repositories and software publishers, cache metadata and download artifacts. A greedy check may download an unversioned app to compare checksums, even before an upgrade is approved. Publisher links open in your browser only when clicked.
 
 BrewedUI sets `HOMEBREW_NO_ANALYTICS=1` in its child environment. It leaves your global Homebrew analytics preferences alone. Homebrew also loads its own environment files and honors its policies.
