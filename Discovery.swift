@@ -10,10 +10,17 @@ struct LocalApp: Identifiable, Equatable, Sendable {
   var directory: String { URL(fileURLWithPath: path).deletingLastPathComponent().path }
   var filename: String { URL(fileURLWithPath: path).lastPathComponent }
   var protectedApp: Bool { receipt || bundleID.hasPrefix("com.apple.") }
-  static let roots = [
-    "/Applications",
-    FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications").path,
-  ]
+  #if TEST_FIXTURE
+    static let primaryRoot = URL(fileURLWithPath: CommandLine.arguments[1])
+      .resolvingSymlinksInPath().appendingPathComponent("Applications").path
+    static let roots = [primaryRoot]
+  #else
+    static let primaryRoot = "/Applications"
+    static let roots = [
+      "/Applications",
+      FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications").path,
+    ]
+  #endif
 
   static func read(_ url: URL) -> LocalApp? {
     guard url.pathExtension.lowercased() == "app",
@@ -58,7 +65,7 @@ struct CatalogApp: Identifiable, Equatable, Sendable {
   let helpers: Bool
   let checksum: String
   var target: String { "homebrew/cask/" + id }
-  var destination: String { "/Applications/" + filename }
+  var destination: String { LocalApp.primaryRoot + "/" + filename }
 
   init?(_ row: [String: Any]) {
     guard let token = row["token"] as? String, Brew.validToken(token),
@@ -72,9 +79,10 @@ struct CatalogApp: Identifiable, Equatable, Sendable {
       "bash_completion", "zsh_completion", "fish_completion",
     ]
     let apps = artifacts.filter { $0["app"] != nil }
+    let prefix = LocalApp.primaryRoot + "/"
     guard apps.count == 1, let path = apps.first?["target"] as? String,
-      path.hasPrefix("/Applications/"), path.hasSuffix(".app"),
-      path == "/Applications/" + URL(fileURLWithPath: path).lastPathComponent,
+      path.hasPrefix(prefix), path.hasSuffix(".app"),
+      path == prefix + URL(fileURLWithPath: path).lastPathComponent,
       artifacts.allSatisfy({ Set($0.keys).isSubset(of: allowed) })
     else { return nil }
     id = token
@@ -84,7 +92,7 @@ struct CatalogApp: Identifiable, Equatable, Sendable {
     summary = row["desc"] as? String ?? ""
     checksum = row["sha256"] as? String ?? ""
     let site = URL(string: row["homepage"] as? String ?? "")
-    homepage = site?.scheme == "https" ? site : nil
+    homepage = site?.scheme == "https" && site?.host != nil ? site : nil
     helpers = artifacts.contains {
       !$0.keys.allSatisfy(["app", "target", "zap", "uninstall"].contains)
     }
@@ -114,18 +122,23 @@ struct Discovery: Sendable {
   var checked: Date?
   var issue: String?
   var matches: [String: [CatalogApp]] = [:]
+  var candidates: [String: CatalogApp] = [:]
   var outside: [LocalApp] { local.filter { !managed.contains($0.path) } }
   func candidate(for app: LocalApp) -> CatalogApp? {
-    guard !managed.contains(app.path), let choices = matches[app.path], choices.count == 1,
-      let first = choices.first, first.matches(app)
-    else { return nil }
-    guard local.filter(first.related).count == 1 else { return nil }
-    return first
+    guard !managed.contains(app.path) else { return nil }
+    return candidates[app.path]
   }
   mutating func index() {
     matches = [:]
+    candidates = [:]
     for app in outside where !app.protectedApp {
-      matches[app.path] = catalog.filter { $0.related(app) }
+      let choices = catalog.filter { $0.related(app) }
+      matches[app.path] = choices
+      if choices.count == 1, let first = choices.first, first.matches(app),
+        local.filter(first.related).count == 1
+      {
+        candidates[app.path] = first
+      }
     }
     checked = Date()
   }
@@ -139,16 +152,111 @@ struct Discovery: Sendable {
     }
     return apps.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
   }
+  #if TEST_FIXTURE
+    private static let catalogURL = URL(string: "file:///dev/null")!
+  #else
+    private static let catalogURL = URL(string: "https://formulae.brew.sh/api/cask.json")!
+  #endif
   static func fetch() async throws -> [CatalogApp] {
-    let url = URL(string: "https://formulae.brew.sh/api/cask.json")!
-    let session = URLSession(configuration: .ephemeral)
+    let url = catalogURL
+    let limit = 64 * 1024 * 1024
+    let delegate = CappedDownload(expectedHost: url.host, limit: limit)
+    let session = URLSession(configuration: .ephemeral, delegate: delegate, delegateQueue: nil)
     defer { session.finishTasksAndInvalidate() }
-    let (data, response) = try await session.data(for: URLRequest(url: url, timeoutInterval: 35))
-    guard (response as? HTTPURLResponse)?.statusCode == 200, response.url?.host == url.host,
-      data.count < 64 * 1024 * 1024
-    else { throw Brew.Failure(message: "Could not load the official Homebrew catalog.") }
+    let data = try await delegate.download(url, using: session)
     return try decode(data)
   }
+}
+
+private final class CappedDownload: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+  private let expectedHost: String?
+  private let limit: Int
+  private let lock = NSLock()
+  private var buffer = Data()
+  private var rejected = false
+  private var continuation: CheckedContinuation<Data, Error>?
+
+  init(expectedHost: String?, limit: Int) {
+    self.expectedHost = expectedHost
+    self.limit = limit
+  }
+
+  func download(_ url: URL, using session: URLSession) async throws -> Data {
+    try await withCheckedThrowingContinuation { cont in
+      lock.lock()
+      continuation = cont
+      lock.unlock()
+      session.dataTask(with: URLRequest(url: url, timeoutInterval: 35)).resume()
+    }
+  }
+
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask,
+    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+    completionHandler: @escaping (URLRequest?) -> Void
+  ) {
+    if request.url?.scheme == "https", request.url?.host == expectedHost {
+      completionHandler(request)
+    } else {
+      lock.lock()
+      rejected = true
+      lock.unlock()
+      completionHandler(nil)
+    }
+  }
+
+  func urlSession(
+    _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+  ) {
+    let valid =
+      (response as? HTTPURLResponse)?.statusCode == 200
+      && response.url?.scheme == "https"
+      && response.url?.host == expectedHost
+      && response.expectedContentLength < Int64(limit)
+    if valid {
+      completionHandler(.allow)
+    } else {
+      lock.lock()
+      rejected = true
+      lock.unlock()
+      completionHandler(.cancel)
+    }
+  }
+
+  func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+    lock.lock()
+    if rejected || buffer.count + data.count >= limit {
+      rejected = true
+      buffer.removeAll(keepingCapacity: false)
+      lock.unlock()
+      dataTask.cancel()
+      return
+    }
+    buffer.append(data)
+    lock.unlock()
+  }
+
+  func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+    lock.lock()
+    let cont = continuation
+    continuation = nil
+    let failed = rejected
+    let data = buffer
+    buffer.removeAll(keepingCapacity: false)
+    lock.unlock()
+    if failed {
+      cont?.resume(
+        throwing: Brew.Failure(message: "Could not load the official Homebrew catalog."))
+    } else if let error {
+      cont?.resume(throwing: error)
+    } else {
+      cont?.resume(returning: data)
+    }
+  }
+}
+
+extension Discovery {
   static func load(previous: [CatalogApp], refresh: Bool) async throws -> Discovery {
     var result = Discovery()
     let rows = try await Brew.rows(.installed)
@@ -176,7 +284,7 @@ struct Installation: Sendable {
   let app: CatalogApp
   let existing: LocalApp?
   var preview = ""
-  var directory: String { existing?.directory ?? "/Applications" }
+  var directory: String { existing?.directory ?? LocalApp.primaryRoot }
   var valid: Bool { Brew.validToken(app.id) && (existing.map(app.matches) ?? true) }
   func checkDestination() throws {
     guard valid else { throw Brew.Failure(message: "This app is not eligible for adoption.") }
@@ -226,7 +334,6 @@ extension Library {
         discovery.issue = "Could not check installed casks. " + error.localizedDescription
         discovery.checked = Date()
         discovery.local = []
-        discovery.catalog = []
       }
       busy = ""
       if live { schedule.reschedule() }

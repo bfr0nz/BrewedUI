@@ -312,12 +312,7 @@ struct Dashboard: View {
         ).labelsHidden().toggleStyle(.checkbox).disabled(!library.idle || !library.eligible(c))
       }
       HStack(spacing: 11) {
-        if !c.path.isEmpty {
-          Image(nsImage: NSWorkspace.shared.icon(forFile: c.path)).resizable().frame(
-            width: 38, height: 38)
-        } else {
-          Image(systemName: "shippingbox").font(.title).frame(width: 38)
-        }
+        AppIcon(c: c).frame(width: 38, height: 38)
         VStack(alignment: .leading, spacing: 3) {
           Text(c.name).font(.system(size: 14, weight: .semibold))
           Text(c.target).font(.caption).foregroundStyle(.secondary).help(c.target)
@@ -366,7 +361,7 @@ struct Dashboard: View {
             "Resume updates · " + (library.holds.until[c.target]?.formatted() ?? c.latest))
         } else if library.eligible(c) {
           Button("Upgrade") { library.stage([c]) }.buttonStyle(.borderedProminent).disabled(
-            !library.busy.isEmpty || library.inv.checked == nil)
+            !library.idle || library.inv.checked == nil)
         } else if c.outdated {
           Text("Greedy only").foregroundStyle(.secondary)
         } else {

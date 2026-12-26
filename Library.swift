@@ -102,17 +102,16 @@ enum Page: String, CaseIterable {
           }
         }
         selected.formIntersection(ready.map(\.target))
-        log =
+        appendLog(
           cached
-          ? "Loaded installed casks from Homebrew.\n"
-          : "Checked \(snapshot.casks.count) casks at \(Date().formatted()) • \(ready.count) eligible upgrades\n\n"
-            + log
+            ? "Loaded installed casks from Homebrew."
+            : "Checked \(snapshot.casks.count) casks at \(Date().formatted()) • \(ready.count) eligible upgrades"
+        )
       } catch {
         inv.checked = nil
         problem = "Check failed. See Activity for details."
-        log = error.localizedDescription + "\n\n" + log
+        appendLog(error.localizedDescription)
       }
-      log = String(log.prefix(262144))
       busy = ""
       if live {
         schedule.completed()

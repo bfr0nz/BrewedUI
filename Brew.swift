@@ -57,6 +57,12 @@ enum Brew {
       })
   }
 
+  static func validAppPath(_ target: String) -> Bool {
+    target.hasSuffix(".app")
+      && URL(fileURLWithPath: target).standardizedFileURL.path == target
+      && LocalApp.roots.contains { target.hasPrefix($0 + "/") }
+  }
+
   static func scan(cached: Bool = false) async throws -> Inventory {
     var inv = Inventory()
     let config = try await run(.config)
@@ -93,9 +99,7 @@ enum Brew {
       }
       let artifacts = item["artifacts"] as? [[String: Any]] ?? []
       let target = artifacts.first { $0["app"] != nil }?["target"] as? String ?? ""
-      let path =
-        target.hasPrefix("/Applications/") && target.hasSuffix(".app") && !target.contains("/../")
-        ? target : ""
+      let path = validAppPath(target) ? target : ""
       let name =
         path.isEmpty
         ? (item["name"] as? [String])?.first ?? token
@@ -117,7 +121,7 @@ enum Brew {
           outdated: pending.contains(token) || pending.contains(full),
           standardUpdate: regular, disabled: item["disabled"] as? Bool ?? false,
           deprecated: item["deprecated"] as? Bool ?? false, qualified: full,
-          homepage: website?.scheme == "https" ? website : nil))
+          homepage: website?.scheme == "https" && website?.host != nil ? website : nil))
       guard inv.casks.last?.valid == true else {
         throw Failure(message: "Invalid Homebrew cask name.")
       }

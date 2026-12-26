@@ -55,7 +55,16 @@ enum BrewCommand: Sendable {
 }
 
 extension Brew {
-  static let path = "/opt/homebrew/bin/brew"
+  #if TEST_FIXTURE
+    static let path = URL(fileURLWithPath: CommandLine.arguments[1])
+      .resolvingSymlinksInPath().appendingPathComponent("brew").path
+    private static func allowedExecutable(_ resolved: URL) -> Bool { resolved.path == path }
+  #else
+    static let path = "/opt/homebrew/bin/brew"
+    private static func allowedExecutable(_ resolved: URL) -> Bool {
+      resolved.path.hasPrefix("/opt/homebrew/")
+    }
+  #endif
   static func validToken(_ token: String) -> Bool {
     guard let first = token.utf8.first, first != 45, first != 46, token.utf8.count <= 255 else {
       return false
@@ -74,7 +83,9 @@ extension Brew {
       "LANG": "en_US.UTF-8", "HOMEBREW_NO_AUTO_UPDATE": "1",
       "HOMEBREW_NO_COLOR": "1", "GIT_TERMINAL_PROMPT": "0",
     ]
-    if let xdg = ProcessInfo.processInfo.environment["XDG_CONFIG_HOME"], xdg.hasPrefix("/") {
+    if let xdg = ProcessInfo.processInfo.environment["XDG_CONFIG_HOME"], xdg.hasPrefix("/"),
+      URL(fileURLWithPath: xdg).standardizedFileURL.path == xdg
+    {
       env["XDG_CONFIG_HOME"] = xdg
     }
     return env
@@ -87,8 +98,7 @@ extension Brew {
         var data = Data()
         var truncated = false
         while true {
-          let part = handle.availableData
-          if part.isEmpty { break }
+          guard let part = try? handle.read(upToCount: 65536), !part.isEmpty else { break }
           let space = limit - data.count
           if part.count > space { truncated = true }
           data.append(part.prefix(space))
@@ -111,11 +121,14 @@ extension Brew {
     try command.validate()
     let executable = URL(fileURLWithPath: path)
     let resolved = executable.resolvingSymlinksInPath()
-    guard resolved.path.hasPrefix("/opt/homebrew/"),
-      FileManager.default.isExecutableFile(atPath: path),
+    let parentDir = resolved.deletingLastPathComponent()
+    guard allowedExecutable(resolved),
+      FileManager.default.isExecutableFile(atPath: resolved.path),
       let attributes = try? FileManager.default.attributesOfItem(atPath: resolved.path),
       attributes[.type] as? FileAttributeType == .typeRegular,
-      let bits = attributes[.posixPermissions] as? Int, bits & 0o002 == 0
+      let bits = attributes[.posixPermissions] as? Int, bits & 0o002 == 0,
+      let dirAttrs = try? FileManager.default.attributesOfItem(atPath: parentDir.path),
+      let dirBits = dirAttrs[.posixPermissions] as? Int, dirBits & 0o002 == 0
     else {
       throw Failure(
         message: "Check the Apple Silicon Homebrew installation and file permissions at " + path)
@@ -125,7 +138,7 @@ extension Brew {
     let errors = Pipe()
     let args = command.arguments
     let json = args.contains("--json=v2")
-    p.executableURL = executable
+    p.executableURL = resolved
     p.arguments = args
     var env = environment
     let preferences = policy()

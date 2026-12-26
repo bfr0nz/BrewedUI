@@ -27,13 +27,24 @@ extension Cask {
   }
 }
 
+@MainActor enum IconCache {
+  private static var cache = [String: NSImage]()
+  static func icon(for path: String) -> NSImage {
+    if let image = cache[path] { return image }
+    if cache.count >= 512 { cache.removeAll(keepingCapacity: true) }
+    let image = NSWorkspace.shared.icon(forFile: path)
+    cache[path] = image
+    return image
+  }
+}
+
 struct AppIcon: View {
   let c: Cask
   var body: some View {
     if c.path.isEmpty {
       Image(systemName: "shippingbox").font(.title)
     } else {
-      Image(nsImage: NSWorkspace.shared.icon(forFile: c.path)).resizable()
+      Image(nsImage: IconCache.icon(for: c.path)).resizable()
     }
   }
 }

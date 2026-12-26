@@ -57,7 +57,7 @@ enum Frequency: Int, CaseIterable {
       .sink { [weak self] _ in
         Task { @MainActor in
           self?.library?.resumeTimer()
-          self?.reschedule()
+          self?.reschedule(minDelay: 15)
         }
       }
     if frequency != .manual && onLaunch { model.perform() } else { model.perform(cached: true) }
@@ -66,11 +66,11 @@ enum Frequency: Int, CaseIterable {
     anchor = date
     reschedule()
   }
-  func reschedule() {
+  func reschedule(minDelay: TimeInterval = 0) {
     timer?.cancel()
     next = frequency.next(after: anchor)
     guard let next, let library, library.idle else { return }
-    let delay = max(0, next.timeIntervalSinceNow)
+    let delay = max(minDelay, next.timeIntervalSinceNow)
     timer = Task { [weak self] in
       do {
         try await Task.sleep(for: .seconds(delay), tolerance: .seconds(min(60, delay / 10)))

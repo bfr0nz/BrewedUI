@@ -217,6 +217,9 @@ extension Checks {
     d.index()
     precondition(d.candidate(for: app) == nil)
     var invalid = row
+    invalid["homepage"] = "https://"
+    precondition(CatalogApp(invalid)?.homepage == nil)
+    invalid = row
     invalid["tap"] = "other/tap"
     precondition(CatalogApp(invalid) == nil)
     invalid = row
@@ -225,6 +228,13 @@ extension Checks {
     invalid = row
     invalid["artifacts"] = [["pkg": ["Demo.pkg"]]]
     precondition(CatalogApp(invalid) == nil)
+    let userApps = FileManager.default.homeDirectoryForCurrentUser
+      .appendingPathComponent("Applications/Demo.app").path
+    precondition(Brew.validAppPath("/Applications/Demo.app"))
+    precondition(Brew.validAppPath(userApps))
+    precondition(!Brew.validAppPath("/Applications/../tmp/Demo.app"))
+    precondition(!Brew.validAppPath("/tmp/Demo.app"))
+    precondition(!Brew.validAppPath("/Applications/Demo.pkg"))
     let adoption = Installation(app: c, existing: app)
     let install = Installation(app: c, existing: nil)
     let dry = BrewCommand.install(adoption, dryRun: true).arguments

@@ -23,8 +23,7 @@ struct UpdateSettings: View {
               } ?? "Automatic checks are off" : library.busy
           ).foregroundStyle(.secondary)
           Spacer()
-          Button("Check Now") { library.perform() }.disabled(
-            !library.busy.isEmpty || library.command != nil)
+          Button("Check Now") { library.perform() }.disabled(!library.idle)
         }
         Text(
           "Checks use Homebrew’s API cache and may download unversioned casks for comparison. Use Update Homebrew to refresh local taps. Upgrades always require confirmation."

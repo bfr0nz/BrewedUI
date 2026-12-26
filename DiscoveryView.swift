@@ -100,7 +100,7 @@ struct DiscoveryView: View {
           LazyVStack(spacing: 0) {
             ForEach(items) { app in
               HStack(spacing: 12) {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: app.path)).resizable().frame(
+                Image(nsImage: IconCache.icon(for: app.path)).resizable().frame(
                   width: 40, height: 40)
                 VStack(alignment: .leading, spacing: 4) {
                   HStack {

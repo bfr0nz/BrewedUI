@@ -126,6 +126,12 @@ import Foundation
     let fallback = try await Discovery.load(previous: catalog, refresh: true)
     precondition(
       fallback.issue != nil && fallback.catalog == catalog && fallback.outside.count == 1)
+    m.discovery = fallback
+    try put("malformed")
+    m.discover()
+    try await wait()
+    precondition(m.discovery.issue != nil && m.discovery.catalog == catalog)
+    try remove("malformed")
     let local = d.outside[0]
     precondition(d.candidate(for: local) == sample)
     m.prepare(sample)
