@@ -1,0 +1,186 @@
+import Foundation
+
+@main struct Checks {
+  static func main() async throws {
+    func mock(
+      _ id: String, auto: Bool = false, pinned: Bool = false, outdated: Bool = true,
+      version: String = "2"
+    ) -> Cask {
+      Cask(
+        id: id, name: id, installed: "1", latest: version, path: "", automatic: auto,
+        pinned: pinned, outdated: outdated)
+    }
+    let list = [
+      mock("regular"), mock("self-updating", auto: true), mock("pinned", pinned: true),
+      mock("current", outdated: false), mock("rolling", version: "latest"),
+    ]
+    let standard = list.filter { $0.isEligible(greedy: false) }
+    let greedy = list.filter { $0.isEligible(greedy: true) }
+    let mixed = list.filter { $0.isEligible(greedy: $0.id == "rolling") }
+    precondition(
+      BrewCommand.upgrade(standard).arguments == ["upgrade", "--cask", "--yes", "regular"])
+    precondition(
+      BrewCommand.upgrade(greedy).arguments == [
+        "upgrade", "--cask", "--yes", "--greedy", "regular", "self-updating", "rolling",
+      ])
+    precondition(
+      BrewCommand.upgrade(mixed).arguments == [
+        "upgrade", "--cask", "--yes", "--greedy", "regular", "rolling",
+      ])
+    precondition(
+      BrewCommand.upgrade([list[1]]).arguments == [
+        "upgrade", "--cask", "--yes", "--greedy", "self-updating",
+      ])
+    for rejected in [[Cask](), [list[2]], [list[3]]] {
+      precondition((try? BrewCommand.upgrade(rejected).validate()) == nil)
+    }
+    try BrewCommand.upgrade(greedy).validate()
+    precondition(
+      Brew.environment.keys.filter { $0 != "XDG_CONFIG_HOME" }.sorted() == [
+        "GIT_TERMINAL_PROMPT", "HOME", "HOMEBREW_NO_ANALYTICS", "HOMEBREW_NO_AUTO_UPDATE",
+        "HOMEBREW_NO_COLOR", "LANG",
+        "LOGNAME", "PATH", "USER",
+      ])
+    precondition(Brew.environment["HOMEBREW_NO_ANALYTICS"] == "1")
+    precondition(Brew.hasIncompleteResults("Warning: Download failed. Using cached API metadata."))
+    precondition(Brew.hasIncompleteResults("Warning: Untrusted tap"))
+    precondition(!Brew.hasIncompleteResults("==> Downloading Homebrew API data"))
+    var native = list[1]
+    native.standardUpdate = true
+    precondition(native.isEligible(greedy: false))
+    precondition(!BrewCommand.upgrade([native]).arguments.contains("--greedy"))
+    native.disabled = true
+    precondition(!native.isEligible(greedy: true))
+    precondition((try? BrewCommand.upgrade([native]).validate()) == nil)
+    var policy = BrewPolicy()
+    policy.read(
+      "export HOMEBREW_UPGRADE_GREEDY=on\nexport HOMEBREW_UPGRADE_GREEDY_CASKS='discord chatgpt'",
+      source: "shell", shell: true)
+    precondition(policy.global && policy.list == ["discord", "chatgpt"])
+    policy.read(
+      "HOMEBREW_UPGRADE_GREEDY=off\nHOMEBREW_NO_UPGRADE_AUTO_UPDATES_CASKS=1\nHOMEBREW_NO_UPGRADE_QUIT_CASKS=true",
+      source: "brew.env", shell: false)
+    precondition(!policy.global && policy.noAuto && policy.noQuit && policy.source == "brew.env")
+    let note = Report.doctor(
+      "Warning: The following casks have the same name as core casks:\n  foredotstudio/tap/vitals\n\nTheir taps are in use."
+    )
+    precondition(note.advisory && note.summary?.contains("foredotstudio/tap/vitals") == true)
+    precondition(!Report.doctor("Error: Could not run brew doctor").advisory)
+    precondition(BrewCommand.standard.arguments == ["outdated", "--cask", "--json=v2"])
+    precondition(BrewCommand.outdated.arguments == ["outdated", "--cask", "--greedy", "--json=v2"])
+    precondition(BrewCommand.preview.arguments == ["cleanup", "--dry-run"])
+    precondition(BrewCommand.unused.arguments == ["autoremove", "--dry-run"])
+    var tapped = mock("regular")
+    tapped.qualified = "example/tap/regular"
+    precondition(BrewCommand.pin(tapped).arguments == ["pin", "--cask", "example/tap/regular"])
+    precondition(BrewCommand.upgrade([tapped]).arguments.last == tapped.target)
+    precondition(BrewCommand.pin(list[2]).arguments.first == "unpin")
+    try BrewCommand.pin(tapped).validate()
+    let model = Library()
+    model.inv.casks = list
+    model.inv.checked = Date()
+    model.overrides = ["regular": "Greedy", "self-updating": "Greedy", "rolling": "Greedy"]
+    model.mode = "Latest"
+    model.overrides = [:]
+    precondition(model.ready.map(\.id) == ["regular", "rolling"])
+    model.mode = "Self-updating"
+    precondition(model.ready.map(\.id) == ["regular", "self-updating"])
+    model.mode = "Standard"
+    model.inv.forcedList = ["self-updating"]
+    precondition(model.greedy(list[1]))
+    model.inv.forcedList = []
+    model.mode = "Greedy"
+    model.selected = ["regular", "pinned", "current"]
+    precondition(model.selectedReady.map(\.id) == ["regular"])
+    model.hold(list[0], skip: true)
+    precondition(!model.eligible(list[0]) && model.eligible(mock("regular", version: "3")))
+    let end = Date().addingTimeInterval(3600)
+    model.hold(list[0], until: end)
+    precondition(!model.eligible(list[0]) && model.holds.status(list[0], now: end) == nil)
+    model.hold(list[0])
+    model.stage(model.ready)
+    let queued = model.command!
+    precondition(queued.steps.count == 3)
+    model.command = nil
+    precondition(model.jobs.isEmpty)
+    await model.execute(
+      queued,
+      run: { step in
+        if step.arguments.last == "self-updating" { throw Brew.Failure(message: "test failure") }
+        return "simulated"
+      })
+    precondition(model.jobs.map(\.state) == [.done, .failed, .done])
+    model.busy = ""  // The inventory refresh normally clears this after execution.
+    model.retry(model.jobs[1])
+    precondition(model.command?.targets.map(\.id) == ["self-updating"])
+    let retry = model.command!
+    model.command = nil
+    await model.execute(retry, run: { _ in "simulated retry" })
+    precondition(model.jobs.map(\.state) == [.done, .done, .done])
+    await model.execute(
+      Command(operation: .upgrade([list[0]])),
+      run: { _ in "Warning: Not upgrading regular, no newer app version was detected" })
+    precondition(model.jobs.first?.state == .skipped)
+    let report = Health(preview: "This operation would free approximately 2MB of disk space.")
+    precondition(report.canClean && report.reclaimable == "2MB")
+    model.health = report
+    await model.execute(
+      Command(operation: .cleanup),
+      run: { step in
+        precondition(step.arguments == ["cleanup", "--dry-run"])
+        return "updated list"
+      })
+    precondition(model.log.contains("Cleanup preview changed"))
+    let liveHealth = await Health.scan()
+    print(
+      liveHealth.version, liveHealth.platform, liveHealth.cache, liveHealth.reclaimable,
+      liveHealth.reports.map { $0.id })
+    let suite = "BrewedTests." + UUID().uuidString
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let schedule = Schedule(defaults: defaults)
+    precondition(
+      schedule.frequency == .sixHours && schedule.onLaunch && schedule.alerts && schedule.count)
+    let now = Date()
+    precondition(
+      Frequency.allCases.map { $0.next(after: now)?.timeIntervalSince(now) } == [
+        nil, 3600, 21600, 86400, 604800,
+      ])
+    precondition(Schedule.newUpdates(greedy, prior: Schedule.versions(greedy)).isEmpty)
+    precondition(
+      Schedule.newUpdates(
+        greedy, prior: ["regular": "1", "self-updating": "2", "rolling": "latest"]
+      ).map(\.id) == ["regular"])
+    schedule.frequency = .manual
+    schedule.alerts = false
+    precondition(Schedule(defaults: defaults).frequency == .manual)
+    let library = Library(live: true, schedule: schedule)
+    for _ in 0..<300 where !library.busy.isEmpty {
+      try await Task.sleep(for: .milliseconds(100))
+    }
+    precondition(schedule.next == nil && library.inv.checked == nil && library.problem.isEmpty)
+    library.command = Command(operation: .update)
+    schedule.frequency = .hourly
+    schedule.completed(at: now.addingTimeInterval(-3601))
+    schedule.reschedule()
+    library.perform()
+    precondition(library.busy.isEmpty && schedule.next! < Date())
+    library.command = nil
+    for _ in 0..<100 where library.busy.isEmpty && library.inv.checked == nil {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    precondition(!library.busy.isEmpty || library.inv.checked != nil)
+    library.perform()
+    library.perform()
+    for _ in 0..<300 where !library.busy.isEmpty {
+      try await Task.sleep(for: .milliseconds(100))
+    }
+    precondition(schedule.next! > Date())
+    let inv = library.inv
+    precondition(inv.checked != nil && library.problem.isEmpty, library.log)
+    precondition(library.log.components(separatedBy: "eligible upgrades").count == 2)
+    print(
+      "Passed. Read", inv.casks.count, "casks,", inv.casks.filter(\.outdated).count,
+      "outdated. Greedy:", inv.global, inv.source, inv.greedy, inv.version)
+  }
+}
