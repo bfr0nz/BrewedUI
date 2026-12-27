@@ -56,14 +56,45 @@ A large cache doesn’t tell you how much space you can reclaim. **Health** show
 
 You’ll need an Apple Silicon Mac running macOS 14 or later, [Homebrew](https://brew.sh/) at `/opt/homebrew/bin/brew`, and a Swift 6 toolchain with the macOS SDK. If Apple’s Command Line Tools are missing, run `xcode-select --install` and finish the installation first.
 
+### Install to Applications
+
 ```sh
 git clone https://github.com/bfr0nz/BrewedUI.git
 cd BrewedUI
 ./build.sh
-open BrewedUI.app
+cp -R BrewedUI.app /Applications/
+open /Applications/BrewedUI.app
 ```
 
-Already building from this checkout? Quit BrewedUI, run `git pull --ff-only` on `main`, then rerun `./build.sh` and `open BrewedUI.app`. If you keep a copy in Applications, replace it with the new build.
+Installing into `/Applications` keeps **Launch at login** pointing to a stable location. (If you only want to try it from the checkout, run `open BrewedUI.app` instead of copying it.)
+
+### Update BrewedUI
+
+Quit BrewedUI first, then rebuild and replace the installed app:
+
+```sh
+cd BrewedUI
+git pull --ff-only
+./build.sh
+rm -rf /Applications/BrewedUI.app
+cp -R BrewedUI.app /Applications/
+open /Applications/BrewedUI.app
+```
+
+Because local builds use ad hoc signing, macOS may ask you to re-approve **Notifications** or **Launch at login** in System Settings after an update.
+
+### Uninstall
+
+1. Open BrewedUI **Settings** and turn off **Launch at login** (if enabled).
+2. Quit BrewedUI from the menu bar.
+3. Remove the app (and optionally clear saved preferences):
+
+```sh
+rm -rf /Applications/BrewedUI.app
+defaults delete local.brewedui.desktop
+```
+
+Removing BrewedUI does not unpin casks or uninstall any Homebrew packages.
 
 Start with **Installed** to see apps managed as Homebrew casks. Press **⌘R** to check for updates. **Update Homebrew** refreshes Homebrew and its taps. **Upgrade All** targets every eligible cask across your library, including apps hidden by search.
 
