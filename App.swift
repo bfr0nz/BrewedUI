@@ -7,8 +7,8 @@ let amber = Color(red: 0.89, green: 0.35, blue: 0.09)
   var body: some Scene {
     Window("BrewedUI", id: "main") {
       Dashboard(library: library)
-        .frame(minWidth: 930, maxWidth: .infinity, minHeight: 600, maxHeight: .infinity)
-    }.defaultSize(width: 1080, height: 795)
+        .frame(minWidth: 930, minHeight: 600)
+    }.windowStyle(.hiddenTitleBar).defaultSize(width: 1080, height: 795)
     MenuBarExtra {
       BrewMenu(library: library)
     } label: {
@@ -45,10 +45,11 @@ struct MenuIcon: View {
 struct Dashboard: View {
   @Bindable var library: Library
   var body: some View {
-    NavigationSplitView {
+    HStack(spacing: 0) {
       sidebar
-        .navigationSplitViewColumnWidth(min: 200, ideal: 215, max: 250)
-    } detail: {
+        .frame(width: 215)
+        .background(Color(nsColor: .windowBackgroundColor))
+      Divider()
       VStack(alignment: .leading, spacing: 0) {
         header
         if !library.problem.isEmpty {
@@ -75,21 +76,17 @@ struct Dashboard: View {
           if library.page == .policy { settings }
           listing
         }
-      }.padding(.horizontal, 28).padding(.top, 16).padding(.bottom, 18)
+      }.padding(.horizontal, 28).padding(.top, 31).padding(.bottom, 18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(nsColor: .textBackgroundColor))
         .clipped()
-    }.tint(amber)
-      .inspector(
-        isPresented: Binding(
-          get: { library.inspectedCask != nil },
-          set: { if !$0 { library.inspecting = nil } })
-      ) {
-        if let c = library.inspectedCask {
-          CaskInspector(library: library, c: c)
-            .inspectorColumnWidth(min: 270, ideal: 310, max: 380)
-        }
+      if let c = library.inspectedCask {
+        Divider()
+        CaskInspector(library: library, c: c)
+          .frame(width: 310)
+          .frame(maxHeight: .infinity)
       }
+    }.ignoresSafeArea(.container, edges: .top).tint(amber)
       .onChange(of: library.page) {
         library.query = ""
         library.filter = .all
@@ -120,7 +117,7 @@ struct Dashboard: View {
             in: RoundedRectangle(cornerRadius: 9))
         Text("BrewedUI").font(.system(size: 18, weight: .bold, design: .rounded))
         Spacer()
-      }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
+      }.padding(.horizontal, 16).padding(.top, 42).padding(.bottom, 10)
       List(selection: $library.page) {
         Section("Library") {
           ForEach(Self.libraryPages, id: \.self) { p in
@@ -134,6 +131,7 @@ struct Dashboard: View {
         }
       }
       .listStyle(.sidebar)
+      .scrollContentBackground(.hidden)
       .frame(maxHeight: .infinity)
       VStack(alignment: .leading, spacing: 6) {
         Button {

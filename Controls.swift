@@ -416,7 +416,7 @@ struct CaskInspector: View {
             Text("Uninstall…").frame(maxWidth: .infinity)
           }.disabled(!library.idle)
         }
-      }.padding(18)
+      }.padding(.horizontal, 18).padding(.top, 31).padding(.bottom, 18)
     }.background(Color(nsColor: .windowBackgroundColor))
   }
 
