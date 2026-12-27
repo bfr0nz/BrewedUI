@@ -63,6 +63,7 @@ struct DiscoveryView: View {
         local
       }
     }
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .task(id: library.busy) {
       if library.idle && data.checked == nil { library.discover() }
     }
@@ -132,12 +133,12 @@ struct DiscoveryView: View {
               Divider()
             }
           }
-        }.id(search)
+        }.id(search).frame(maxWidth: .infinity, maxHeight: .infinity)
       }
       Text(
         "Scans /Applications and ~/Applications. App Store and Apple apps stay with their original updater."
       ).font(.caption).foregroundStyle(.secondary)
-    }
+    }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
   }
   func reason(_ app: LocalApp) -> String {
     if app.receipt { return "App Store" }
@@ -204,8 +205,8 @@ struct DiscoveryView: View {
             }
             if apps.count > limit { Button("Show more apps") { limit += 50 }.padding() }
           }
-        }.id(search)
+        }.id(search).frame(maxWidth: .infinity, maxHeight: .infinity)
       }
-    }
+    }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
   }
 }

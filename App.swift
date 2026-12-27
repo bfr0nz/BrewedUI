@@ -6,8 +6,9 @@ let amber = Color(red: 0.89, green: 0.35, blue: 0.09)
   @LocalState private var library = Library(live: true)
   var body: some Scene {
     Window("BrewedUI", id: "main") {
-      Dashboard(library: library).frame(minWidth: 930, minHeight: 600)
-    }.windowStyle(.hiddenTitleBar).defaultSize(width: 1080, height: 795)
+      Dashboard(library: library)
+        .frame(minWidth: 930, maxWidth: .infinity, minHeight: 600, maxHeight: .infinity)
+    }.defaultSize(width: 1080, height: 795)
     MenuBarExtra {
       BrewMenu(library: library)
     } label: {
@@ -74,9 +75,10 @@ struct Dashboard: View {
           if library.page == .policy { settings }
           listing
         }
-      }.padding(.horizontal, 28).padding(.top, 20).padding(.bottom, 18)
+      }.padding(.horizontal, 28).padding(.top, 16).padding(.bottom, 18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(nsColor: .textBackgroundColor))
+        .clipped()
     }.tint(amber)
       .inspector(
         isPresented: Binding(
@@ -109,31 +111,30 @@ struct Dashboard: View {
   private static let libraryPages: [Page] = [.installed, .discover, .updates]
   private static let managePages: [Page] = [.health, .queue, .policy, .preferences, .history]
   var sidebar: some View {
-    List(selection: $library.page) {
-      Section("Library") {
-        ForEach(Self.libraryPages, id: \.self) { p in
-          sidebarRow(p)
-        }
-      }
-      Section("Manage") {
-        ForEach(Self.managePages, id: \.self) { p in
-          sidebarRow(p)
-        }
-      }
-    }
-    .listStyle(.sidebar)
-    .safeAreaInset(edge: .top, spacing: 0) {
+    VStack(spacing: 0) {
       HStack(spacing: 10) {
-        Image(systemName: "mug.fill").font(.system(size: 21)).foregroundStyle(.white)
-          .frame(width: 39, height: 39).background(
+        Image(systemName: "mug.fill").font(.system(size: 19)).foregroundStyle(.white)
+          .frame(width: 34, height: 34).background(
             LinearGradient(
               colors: [.orange, amber], startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: RoundedRectangle(cornerRadius: 11))
-        Text("BrewedUI").font(.system(size: 20, weight: .bold, design: .rounded))
+            in: RoundedRectangle(cornerRadius: 9))
+        Text("BrewedUI").font(.system(size: 18, weight: .bold, design: .rounded))
         Spacer()
-      }.padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
-    }
-    .safeAreaInset(edge: .bottom, spacing: 0) {
+      }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
+      List(selection: $library.page) {
+        Section("Library") {
+          ForEach(Self.libraryPages, id: \.self) { p in
+            sidebarRow(p)
+          }
+        }
+        Section("Manage") {
+          ForEach(Self.managePages, id: \.self) { p in
+            sidebarRow(p)
+          }
+        }
+      }
+      .listStyle(.sidebar)
+      .frame(maxHeight: .infinity)
       VStack(alignment: .leading, spacing: 6) {
         Button {
           library.page = .policy
