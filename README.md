@@ -4,7 +4,7 @@
 
 BrewedUI is a native SwiftUI cask manager for Apple Silicon Macs. Find apps you downloaded yourself, bring eligible ones under Homebrew management, and check for updates from your MacBook’s menu bar. You choose what changes and when.
 
-[Build on your Mac](#build-on-your-mac) · [What’s new in 0.5.0](CHANGELOG.md) · [User guide](docs/USER_GUIDE.md) · [Design principles](PRINCIPLES.md) · [Compatibility](HOMEBREW_COMPATIBILITY.md)
+[Build on your Mac](#build-on-your-mac) · [What’s new in 0.5.1](CHANGELOG.md) · [User guide](docs/USER_GUIDE.md) · [Design principles](PRINCIPLES.md) · [Compatibility](HOMEBREW_COMPATIBILITY.md)
 
 ## New in 0.5.0 · Discover
 
@@ -52,7 +52,7 @@ A large cache doesn’t tell you how much space you can reclaim. **Health** show
 
 ## Build on your Mac
 
-**0.5.0 is a source preview.** The build script creates a locally signed app. There is no notarized download or BrewedUI cask in this release.
+**0.5.1 is a source preview.** The build script creates a locally signed app. There is no notarized download or BrewedUI cask in this release.
 
 You’ll need an Apple Silicon Mac running macOS 14 or later, [Homebrew](https://brew.sh/) at `/opt/homebrew/bin/brew`, and a Swift 6 toolchain with the macOS SDK. If Apple’s Command Line Tools are missing, run `xcode-select --install` and finish the installation first.
 
@@ -74,7 +74,7 @@ Close the window to keep the mug in your menu bar. Quit BrewedUI to stop schedul
 - [User guide](docs/USER_GUIDE.md) covers installation, adoption, the five update modes, holds, notifications and troubleshooting.
 - [Compatibility notes](HOMEBREW_COMPATIBILITY.md) map the interface to Homebrew commands and explain their limits.
 - [Development guide](CONTRIBUTING.md) covers the code, tests and contribution workflow.
-- [What changed](CHANGELOG.md) follows the project through 0.5.0.
+- [What changed](CHANGELOG.md) follows the project through 0.5.1.
 - [Report a bug or suggest a feature](https://github.com/bfr0nz/BrewedUI/issues). Remove private paths and credentials before sharing output.
 
 BrewedUI is an independent project for Homebrew casks. Formula management is outside this preview.

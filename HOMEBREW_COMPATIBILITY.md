@@ -1,6 +1,6 @@
-# BrewedUI 0.5.0 compatibility review
+# BrewedUI 0.5.1 compatibility review
 
-BrewedUI 0.5.0 was checked against Homebrew 7.0.22 on Apple Silicon. Consult the [online documentation](https://docs.brew.sh/) and your installed CLI’s help when using a different release.
+BrewedUI 0.5.1 was checked against Homebrew 7.0.22 on Apple Silicon. Consult the [online documentation](https://docs.brew.sh/) and your installed CLI’s help when using a different release.
 
 ## When two taps use the same name
 
@@ -12,7 +12,7 @@ Homebrew doctor can exit with a nonzero status for warnings. BrewedUI explains c
 
 | Feature | Contract and decision |
 | --- | --- |
-| Runtime | Use the native Apple Silicon prefix and the account running the app. No Intel fallback or privilege helper. See [Installation](https://docs.brew.sh/Installation) and [Support Tiers](https://docs.brew.sh/Support-Tiers). |
+| Runtime | Use the native Apple Silicon prefix and the account running the app. No Intel fallback or privilege helper. Read-only checks enforce automatic timeouts; mutating commands wait for completion. See [Installation](https://docs.brew.sh/Installation) and [Support Tiers](https://docs.brew.sh/Support-Tiers). |
 | Discovery | Load the official [cask index](https://formulae.brew.sh/docs/api/) on demand. Only supported single-app artifacts are shown. A unique case-sensitive filename and exact bundle ID in the cask’s uninstall quit metadata provide evidence of a match, not a signature or identity guarantee. |
 | Install and adopt | Check the qualified token with Homebrew’s JSON info and preview with `install --cask --dry-run`. After approval recheck the destination, version, checksum field and preview before executing. Adoption uses `--adopt` in the same Applications directory. No force or overwrite fallback. The dry run cannot prove adoption will succeed. Homebrew 7.0.22 can skip version comparisons for self-updating apps. |
 | Inventory and identity | Use `brew info --installed --cask --json=v2` decoded with typed `Codable` models. Show recorded versions, full third-party tokens and validated app paths in `/Applications` and `~/Applications`. Check identity against the tap and refuse ambiguous inventory. Use short tokens for Homebrew's greedy list. See [Querying brew](https://docs.brew.sh/Querying-Brew) and [Inventory](https://docs.brew.sh/Homebrew-Inventory-and-SBOM). |

@@ -92,6 +92,6 @@ The mug shows the eligible count, a refresh symbol while busy, or an exclamation
 | A doctor advisory mentions two casks with the same name | Expand the advisory. Use the full tap name in Terminal. A warning alone does not establish that two apps are installed. |
 | Versions differ from Terminal | Check the [environment and tap notes](../HOMEBREW_COMPATIBILITY.md). Shell functions, private credentials and proxy settings can change results. |
 | A check fails | Review Activity, restore network access and check again. Homebrew may use cached metadata. |
-| An installer needs interaction | BrewedUI cannot answer terminal prompts. Review the command and run it in Terminal only if you want to proceed. A stalled command has no automatic timeout. |
+| An installer needs interaction | BrewedUI cannot answer terminal prompts. Review the command and run it in Terminal only if you want to proceed. A stalled install or upgrade has no automatic timeout; read-only checks time out automatically. |
 
 See [privacy and permissions](../PRIVACY.md) for local data, notifications and tap trust.
