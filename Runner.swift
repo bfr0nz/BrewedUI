@@ -227,6 +227,10 @@ extension Brew {
       throw Failure(message: "Homebrew could not verify all results.\n" + details)
     }
     if json && overflow { throw Failure(message: "Homebrew inventory exceeded 32 MiB.") }
+    if case .bundleDump = command {
+      guard !overflow else { throw Failure(message: "Brewfile output exceeded the size limit.") }
+      return result
+    }
     return json ? result : result + details + notice
   }
 }

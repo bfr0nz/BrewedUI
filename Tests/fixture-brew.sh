@@ -55,6 +55,7 @@ uninstall)
   rm -f managed ;;
 bundle)
   test "$2" = dump && test "$3" = --cask && test "$4" = --file=- || exit 67
+  echo 'Warning: harmless stderr note' >&2
   echo 'cask "sample-app"' ;;
 tap-info)
   echo '[{"name":"example/tap","official":false,"trusted":false,"remote":"https://github.com/example/tap","cask_tokens":["example/tap/sample-app"],"formula_names":[]}]' ;;

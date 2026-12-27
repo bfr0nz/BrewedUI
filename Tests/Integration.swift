@@ -111,7 +111,7 @@ import Foundation
     try await wait()
     precondition(exists("cleaned"))
     let dumped = try await Brew.run(.bundleDump)
-    precondition(dumped.contains("cask \"sample-app\""))
+    precondition(dumped.contains("cask \"sample-app\"") && !dumped.contains("Warning:"))
     m.perform(Command(operation: .reinstall(m.inv.casks[0])))
     try await wait()
     precondition(exists("reinstalled") && m.inv.casks.count == 1)
