@@ -59,6 +59,34 @@ struct HealthView: View {
             Button("Review Cleanup…") { library.command = Command(operation: .cleanup) }.disabled(
               !h.canClean || !library.idle)
           }
+          if !h.taps.isEmpty {
+            Text("Installed Taps").font(.title3.bold()).padding(.top, 8)
+            ForEach(h.taps) { tap in
+              HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                  HStack(spacing: 8) {
+                    Text(tap.name).fontWeight(.medium)
+                    Text(tap.official ? "Official" : "Third-party")
+                      .font(.caption)
+                      .padding(.horizontal, 6).padding(.vertical, 2)
+                      .background(
+                        (tap.official ? Color.green : amber).opacity(0.14), in: Capsule()
+                      )
+                      .foregroundStyle(tap.official ? Color.green : amber)
+                  }
+                  Text(
+                    "\(tap.caskCount) \(tap.caskCount == 1 ? "cask" : "casks") · \(tap.formulaCount) \(tap.formulaCount == 1 ? "formula" : "formulae")"
+                  ).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if let url = tap.remote {
+                  Link(destination: url) { Image(systemName: "arrow.up.right.square") }
+                    .help(url.absoluteString)
+                }
+              }.padding(.horizontal, 4)
+              Divider()
+            }
+          }
         }
         Text(
           "Diagnostics check Homebrew, missing and unused dependencies, and cleanup candidates. Nothing is removed during a scan."

@@ -65,13 +65,15 @@ Set a default in **Greedy settings**. Change individual rows to Standard or Gree
 
 - Use the checkboxes on Updates to choose apps. The header checkbox selects the visible eligible rows. The confirmation lists every target, including selections outside the current search. The mug popover supports individual and bulk upgrades with its own confirmation.
 - The row menu opens publisher release notes for supported apps, GitHub releases for repository homepages, or the publisher homepage. No release pages load automatically. A release feed can cover multiple versions.
+- Reinstall, Uninstall and **Uninstall & Zap…** are also in the row menu and always show a confirmation sheet with running-app warnings, caveats and declared zap paths before running. Unused dependencies are preserved during uninstall.
+- From **Installed**, use the share button in the header to export your installed casks to a `Brewfile` via `brew bundle dump --cask --file=-`.
 - Skip applies to the exact Homebrew version. Casks with the literal version latest cannot be skipped by version. Snooze until tomorrow, next week or any future date. Resume from the row menu. Local holds exclude apps from bulk actions, alerts and the menu count. They do not affect Terminal. Pinned casks are managed by Homebrew and may still self-update.
 - Running app detection compares application paths and bundle IDs when reviewing upgrades. Background helpers and packages without a known app path may be missed. Save work before approving.
 - Upgrade queue runs one approved cask at a time. Progress reflects completed commands. A failed command does not stop later jobs. Retry uses the refreshed inventory and asks again. The queue and Activity are session-only.
 
 ## Health
 
-Opening Health runs diagnostics. The dashboard shows the Homebrew runtime, cache allocation estimate, doctor report, missing dependencies, unused dependencies and cleanup preview. Diagnostics can show local paths. Cache size is not reclaimable space. A successful cleanup dry run with an estimated saving enables review. Cleanup rechecks the preview after confirmation and stops if it differs. Both preview and cleanup disable automatic dependency removal. Unused dependencies are reported only. External changes during Homebrew execution are outside the app’s control.
+Opening Health runs diagnostics. The dashboard shows the Homebrew runtime, cache allocation estimate, doctor report, missing dependencies, unused dependencies, cleanup preview and installed taps (with Official/Third-party status and repository links). Diagnostics can show local paths. Cache size is not reclaimable space. A successful cleanup dry run with an estimated saving enables review. Cleanup rechecks the preview after confirmation and stops if it differs. Both preview and cleanup disable automatic dependency removal. Unused dependencies are reported only. External changes during Homebrew execution are outside the app’s control.
 
 ## Automatic checks
 

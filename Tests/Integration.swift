@@ -105,11 +105,19 @@ import Foundation
     try await wait()
     precondition(
       m.health?.reclaimable == "5MB" && m.health?.reports.filter(\.attention).count == 3
+        && m.health?.taps.count == 1 && m.health?.taps.first?.name == "example/tap"
         && !exists("cleaned"))
     m.perform(Command(operation: .cleanup))
     try await wait()
     precondition(exists("cleaned"))
-    try remove("managed")
+    let dumped = try await Brew.run(.bundleDump)
+    precondition(dumped.contains("cask \"sample-app\""))
+    m.perform(Command(operation: .reinstall(m.inv.casks[0])))
+    try await wait()
+    precondition(exists("reinstalled") && m.inv.casks.count == 1)
+    m.perform(Command(operation: .uninstall(m.inv.casks[0], zap: true)))
+    try await wait()
+    precondition(exists("zapped") && m.inv.casks.isEmpty && m.discovery.checked == nil)
     let contents = "Applications/Sample.app/Contents"
     try fm.createDirectory(at: file(contents), withIntermediateDirectories: true)
     func writeApp(_ build: String) throws {

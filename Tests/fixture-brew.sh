@@ -45,6 +45,19 @@ install)
   fi ;;
 pin) touch pinned ;;
 unpin) unlink pinned ;;
+reinstall)
+  test "$HOMEBREW_NO_INSTALL_UPGRADE" = 1 && test "$HOMEBREW_NO_INSTALL_CLEANUP" = 1 || exit 65
+  touch reinstalled
+  echo 2 > managed ;;
+uninstall)
+  test "$HOMEBREW_NO_AUTOREMOVE" = 1 || exit 66
+  if [[ "$*" == *--zap* ]]; then touch zapped; fi
+  rm -f managed ;;
+bundle)
+  test "$2" = dump && test "$3" = --cask && test "$4" = --file=- || exit 67
+  echo 'cask "sample-app"' ;;
+tap-info)
+  echo '[{"name":"example/tap","official":false,"trusted":false,"remote":"https://github.com/example/tap","cask_tokens":["example/tap/sample-app"],"formula_names":[]}]' ;;
 upgrade) test ! -f pinned; echo 2 > managed ;;
 update) touch updated ;;
 cleanup)

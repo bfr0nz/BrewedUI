@@ -93,8 +93,38 @@ import Foundation
     model.mode = .greedy
     precondition(BrewCommand.config.readOnlyTimeout != nil)
     precondition(BrewCommand.outdated.readOnlyTimeout != nil)
+    precondition(BrewCommand.taps.readOnlyTimeout != nil)
+    precondition(BrewCommand.bundleDump.readOnlyTimeout != nil)
     precondition(BrewCommand.update.readOnlyTimeout == nil)
     precondition(BrewCommand.cleanup.readOnlyTimeout == nil)
+    precondition(BrewCommand.uninstall(tapped, zap: false).readOnlyTimeout == nil)
+    precondition(BrewCommand.reinstall(tapped).readOnlyTimeout == nil)
+    precondition(
+      BrewCommand.uninstall(tapped, zap: false).arguments == [
+        "uninstall", "--cask", "example/tap/regular",
+      ])
+    precondition(
+      BrewCommand.uninstall(tapped, zap: true).arguments == [
+        "uninstall", "--cask", "--zap", "example/tap/regular",
+      ])
+    precondition(
+      BrewCommand.reinstall(tapped).arguments == [
+        "reinstall", "--cask", "--yes", "example/tap/regular",
+      ])
+    precondition(BrewCommand.taps.arguments == ["tap-info", "--json=v1", "--installed"])
+    precondition(BrewCommand.bundleDump.arguments == ["bundle", "dump", "--cask", "--file=-"])
+    try BrewCommand.uninstall(tapped, zap: true).validate()
+    try BrewCommand.reinstall(tapped).validate()
+    precondition((try? BrewCommand.reinstall(native).validate()) == nil)
+    let tapData = Data(
+      """
+      [{"name":"example/tap","official":false,"trusted":false,"remote":"https://github.com/example/tap","cask_tokens":["example/tap/a"],"formula_names":[]},
+       {"name":"bad/tap","official":false,"trusted":false,"remote":"http://insecure.example/tap","cask_tokens":[],"formula_names":["f"]}]
+      """.utf8)
+    let decodedTaps = try InstalledTap.decode(tapData)
+    precondition(decodedTaps.count == 2)
+    precondition(decodedTaps[0].name == "bad/tap" && decodedTaps[0].remote == nil && decodedTaps[0].formulaCount == 1)
+    precondition(decodedTaps[1].name == "example/tap" && decodedTaps[1].remote?.host == "github.com" && decodedTaps[1].caskCount == 1)
     model.selected = ["regular", "pinned", "current"]
     precondition(model.selectedReady.map(\.id) == ["regular"])
     model.hold(list[0], skip: true)
@@ -194,12 +224,23 @@ extension Checks {
   @MainActor static func discoveryChecks() throws {
     let row: [String: Any] = [
       "token": "demo-app", "name": ["Demo"], "version": "2.0", "tap": "homebrew/cask",
+      "caveats": "Open Demo once to grant permissions.\n",
+      "depends_on": ["macos": [">=": ["14"]], "formula": ["ffmpeg"]],
       "artifacts": [
         ["uninstall": [["quit": "org.example.demo"]]],
+        ["zap": [["trash": ["~/Library/Preferences/org.example.demo.plist"]]]],
         ["app": ["Demo.app"], "target": "/Applications/Demo.app"],
       ],
     ]
     let c = try Discovery.decode(JSONSerialization.data(withJSONObject: [row]))[0]
+    precondition(c.caveats == "Open Demo once to grant permissions.")
+    precondition(c.dependsOn?.summary == "Requires macOS 14+ · Formulae: ffmpeg")
+    let payload = try JSONDecoder().decode(
+      CaskPayload.self, from: JSONSerialization.data(withJSONObject: row))
+    precondition(
+      (payload.artifacts ?? []).flatMap(\.zapPaths) == [
+        "~/Library/Preferences/org.example.demo.plist",
+      ])
     let app = LocalApp(
       path: "/Applications/Demo.app", bundleID: "org.example.demo", version: "2", build: "42",
       receipt: false)

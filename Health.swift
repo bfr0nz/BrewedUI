@@ -32,8 +32,41 @@ struct Report: Identifiable {
       advisory: warning)
   }
 }
+struct InstalledTap: Identifiable, Decodable, Equatable, Sendable {
+  let name: String
+  let official: Bool
+  let trusted: Bool
+  let remote: URL?
+  let caskCount: Int
+  let formulaCount: Int
+  var id: String { name }
+
+  private enum CodingKeys: String, CodingKey {
+    case name, official, trusted, remote
+    case caskTokens = "cask_tokens"
+    case formulaNames = "formula_names"
+  }
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    name = try c.decode(String.self, forKey: .name)
+    official = (try? c.decode(Bool.self, forKey: .official)) ?? false
+    trusted = (try? c.decode(Bool.self, forKey: .trusted)) ?? false
+    let site = (try? c.decode(String.self, forKey: .remote)).flatMap(URL.init(string:))
+    remote = site?.scheme == "https" && site?.host != nil ? site : nil
+    caskCount = ((try? c.decode([String].self, forKey: .caskTokens)) ?? []).count
+    formulaCount = ((try? c.decode([String].self, forKey: .formulaNames)) ?? []).count
+  }
+
+  static func decode(_ data: Data) throws -> [InstalledTap] {
+    try JSONDecoder().decode([InstalledTap].self, from: data)
+      .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+  }
+}
+
 struct Health {
   var reports = [Report]()
+  var taps = [InstalledTap]()
   var cache = "Unknown"
   var path = ""
   var preview = ""
@@ -66,6 +99,11 @@ struct Health {
         + (field("Rosetta 2") == "false" ? "off" : field("Rosetta 2"))
       let path = try await Brew.run(.cache).trimmingCharacters(in: .whitespacesAndNewlines)
       result.path = path
+      if let tapJSON = try? await Brew.run(.taps),
+        let parsed = try? InstalledTap.decode(Data(tapJSON.utf8))
+      {
+        result.taps = parsed
+      }
       let root = URL(fileURLWithPath: path).resolvingSymlinksInPath()
       if root.path.hasPrefix(
         FileManager.default.homeDirectoryForCurrentUser.path + "/Library/Caches/"),

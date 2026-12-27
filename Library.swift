@@ -108,7 +108,10 @@ enum Page: String, CaseIterable {
     Task {
       if let action {
         await execute(action)
-        if case .install = action.operation { discovery.checked = nil }
+        switch action.operation {
+        case .install, .uninstall: discovery.checked = nil
+        default: break
+        }
         busy = "Checking casks…"
       }
       do {

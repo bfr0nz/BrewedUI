@@ -73,6 +73,20 @@ struct Actions: View {
       Button(c.pinned ? "Unpin in Homebrew…" : "Pin in Homebrew…") {
         library.command = Command(operation: .pin(c))
       }
+      Divider()
+      if !c.disabled {
+        Button("Reinstall…") {
+          library.command = Command(operation: .reinstall(c))
+        }
+      }
+      Menu("Uninstall") {
+        Button("Uninstall…", role: .destructive) {
+          library.command = Command(operation: .uninstall(c, zap: false))
+        }
+        Button("Uninstall & Zap…", role: .destructive) {
+          library.command = Command(operation: .uninstall(c, zap: true))
+        }
+      }
     } label: {
       Image(systemName: "ellipsis.circle").font(.title3)
     }
@@ -132,9 +146,21 @@ struct Review: View {
         VStack(alignment: .leading, spacing: 8) {
           ForEach(action.targets) { c in
             Text(c.name + " · " + c.installed + " → " + c.latest)
+            if let deps = c.dependsOn?.summary {
+              Text(deps).font(.caption).foregroundStyle(.secondary)
+            }
+            if let caveats = c.caveats {
+              Text("Caveats · " + caveats).font(.caption).foregroundStyle(amber)
+            }
           }
           if case .install(let plan, _) = action.operation {
             Text(plan.app.target + " · " + plan.app.version).bold()
+            if let deps = plan.app.dependsOn?.summary {
+              Text(deps).font(.caption).foregroundStyle(.secondary)
+            }
+            if let caveats = plan.app.caveats {
+              Text("Caveats · " + caveats).font(.caption).foregroundStyle(amber)
+            }
             if let app = plan.existing {
               Text(app.path + " · " + app.version)
               Text("Bundle ID · " + app.bundleID)
@@ -144,6 +170,32 @@ struct Review: View {
             }
             if let site = plan.app.homepage { Link(site.absoluteString, destination: site) }
             Text(plan.preview).font(.system(.caption, design: .monospaced))
+          }
+          if case .reinstall(let c) = action.operation {
+            Text(c.target + " · " + c.installed).bold()
+            if let deps = c.dependsOn?.summary {
+              Text(deps).font(.caption).foregroundStyle(.secondary)
+            }
+            if let caveats = c.caveats {
+              Text("Caveats · " + caveats).font(.caption).foregroundStyle(amber)
+            }
+          }
+          if case .uninstall(let c, let zap) = action.operation {
+            Text(c.target + " · " + c.installed).bold()
+            if !c.path.isEmpty { Text(c.path).font(.caption).foregroundStyle(.secondary) }
+            if let caveats = c.caveats {
+              Text("Caveats · " + caveats).font(.caption).foregroundStyle(amber)
+            }
+            Text("HOMEBREW_NO_AUTOREMOVE=1 · Unused dependencies will be kept.").font(.caption)
+            if zap {
+              if c.zapPaths.isEmpty {
+                Text("No extra zap paths declared in cask metadata.").font(.caption)
+                  .foregroundStyle(.secondary)
+              } else {
+                Text("Declared zap paths:\n" + c.zapPaths.joined(separator: "\n"))
+                  .font(.system(.caption, design: .monospaced)).foregroundStyle(amber)
+              }
+            }
           }
           Text(action.text).font(.system(.callout, design: .monospaced))
           if case .cleanup = action.operation {
@@ -156,12 +208,24 @@ struct Review: View {
       HStack {
         Spacer()
         Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
-        Button(action.title, action: confirm).buttonStyle(.borderedProminent).disabled(
-          !library.busy.isEmpty)
+        if case .uninstall = action.operation {
+          Button(action.title, role: .destructive, action: confirm).buttonStyle(.borderedProminent)
+            .tint(.red).disabled(!library.busy.isEmpty)
+        } else {
+          Button(action.title, action: confirm).buttonStyle(.borderedProminent).disabled(
+            !library.busy.isEmpty)
+        }
       }
     }.padding(compact ? 16 : 24).frame(width: compact ? 360 : 500)
       .task(id: action.id) {
-        runningTargets = action.targets.filter(\.isRunning).map(\.name)
+        switch action.operation {
+        case .upgrade(let list):
+          runningTargets = list.filter(\.isRunning).map(\.name)
+        case .reinstall(let c), .uninstall(let c, _):
+          runningTargets = c.isRunning ? [c.name] : []
+        default:
+          runningTargets = []
+        }
         if case .install(let plan, _) = action.operation, let app = plan.existing {
           existingRunning = NSWorkspace.shared.runningApplications.contains {
             $0.bundleIdentifier == app.bundleID

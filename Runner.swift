@@ -5,8 +5,10 @@ enum BrewCommand: Sendable {
   case upgrade([Cask])
   case inspect(String)
   case install(Installation, dryRun: Bool)
+  case uninstall(Cask, zap: Bool)
+  case reinstall(Cask)
   case pin(Cask)
-  case doctor, missing, unused, preview, cache, cleanup
+  case doctor, missing, unused, preview, cache, cleanup, taps, bundleDump
 
   var arguments: [String] {
     switch self {
@@ -16,6 +18,10 @@ enum BrewCommand: Sendable {
         + (plan.existing == nil ? [] : ["--adopt"]) + [
           "--appdir=" + plan.directory, plan.app.target,
         ]
+    case .uninstall(let c, let zap):
+      ["uninstall", "--cask"] + (zap ? ["--zap"] : []) + [c.target]
+    case .reinstall(let c):
+      ["reinstall", "--cask", "--yes", c.target]
     case .pin(let c): [c.pinned ? "unpin" : "pin", "--cask", c.target]
     case .cache: ["--cache"]
     case .doctor: ["doctor"]
@@ -23,6 +29,8 @@ enum BrewCommand: Sendable {
     case .unused: ["autoremove", "--dry-run"]
     case .preview: ["cleanup", "--dry-run"]
     case .cleanup: ["cleanup"]
+    case .taps: ["tap-info", "--json=v1", "--installed"]
+    case .bundleDump: ["bundle", "dump", "--cask", "--file=-"]
     case .config: ["config"]
     case .standard: ["outdated", "--cask", "--json=v2"]
     case .outdated: ["outdated", "--cask", "--greedy", "--json=v2"]
@@ -36,8 +44,10 @@ enum BrewCommand: Sendable {
   var readOnlyTimeout: Duration? {
     switch self {
     case .standard, .outdated: .seconds(180)
-    case .config, .installed, .inspect, .doctor, .missing, .unused, .preview, .cache: .seconds(60)
-    case .update, .upgrade, .install, .pin, .cleanup: nil
+    case .config, .installed, .inspect, .doctor, .missing, .unused, .preview, .cache, .taps,
+      .bundleDump:
+      .seconds(60)
+    case .update, .upgrade, .install, .uninstall, .reinstall, .pin, .cleanup: nil
     }
   }
   func validate() throws {
@@ -49,6 +59,12 @@ enum BrewCommand: Sendable {
         throw Brew.Failure(message: "Missing installation preview.")
       }
       try plan.checkDestination()
+    }
+    if case .uninstall(let c, _) = self, !c.valid {
+      throw Brew.Failure(message: "Invalid uninstall target.")
+    }
+    if case .reinstall(let c) = self, (!c.valid || c.disabled) {
+      throw Brew.Failure(message: "Invalid reinstall target.")
     }
     if case .pin(let c) = self, !c.valid { throw Brew.Failure(message: "Invalid pin target.") }
     if case .upgrade(let targets) = self {
@@ -144,7 +160,7 @@ extension Brew {
     let output = Pipe()
     let errors = Pipe()
     let args = command.arguments
-    let json = args.contains("--json=v2")
+    let json = args.contains("--json=v2") || args.contains("--json=v1")
     p.executableURL = resolved
     p.arguments = args
     var env = environment
@@ -152,10 +168,10 @@ extension Brew {
     if preferences.noAuto { env["HOMEBREW_NO_UPGRADE_AUTO_UPDATES_CASKS"] = "1" }
     if preferences.noQuit { env["HOMEBREW_NO_UPGRADE_QUIT_CASKS"] = "1" }
     switch command {
-    case .install:
+    case .install, .reinstall:
       env["HOMEBREW_NO_INSTALL_UPGRADE"] = "1"
       env["HOMEBREW_NO_INSTALL_CLEANUP"] = "1"
-    case .cleanup, .preview: env["HOMEBREW_NO_AUTOREMOVE"] = "1"
+    case .cleanup, .preview, .uninstall: env["HOMEBREW_NO_AUTOREMOVE"] = "1"
     default: break
     }
     if case .upgrade = command { env["HOMEBREW_NO_INSTALL_CLEANUP"] = "1" }

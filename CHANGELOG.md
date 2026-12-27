@@ -2,6 +2,19 @@
 
 These milestones describe the source in this repository. Version numbers refer to the app, not downloadable installers.
 
+## 0.6.0 · Complete cask lifecycle
+
+### Uninstall, reinstall and review context
+
+- Uninstall casks from the row menu (`brew uninstall --cask`), or choose **Uninstall & Zap…** (`--zap`) with a destructive confirmation showing declared zap paths and `HOMEBREW_NO_AUTOREMOVE=1`.
+- Reinstall casks from the row menu (`brew reinstall --cask --yes`) with running-app warnings and confirmation.
+- Surface Homebrew `caveats` and `depends_on` requirements (macOS version, formulae and casks) directly in the Review confirmation sheet before installing, upgrading, reinstalling or uninstalling.
+
+### Brewfile export and tap visibility
+
+- Export installed casks to a `Brewfile` (`brew bundle dump --cask --file=-`) from the **Installed** header using the native macOS Save panel.
+- List installed Homebrew taps (`brew tap-info --json=v1 --installed`) in **Health** with Official/Third-party badges, cask/formula counts and HTTPS repository links.
+
 ## 0.5.1 · Hardening, stability and native polish
 
 ### Hardening and reliability

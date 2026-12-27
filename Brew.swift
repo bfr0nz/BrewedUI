@@ -1,5 +1,42 @@
 import Foundation
 
+struct CaskDependsOn: Decodable, Equatable, Sendable {
+  let macos: String?
+  let formulae: [String]
+  let casks: [String]
+
+  var summary: String? {
+    var parts = [String]()
+    if let macos { parts.append("macOS " + macos) }
+    if !formulae.isEmpty { parts.append("Formulae: " + formulae.joined(separator: ", ")) }
+    if !casks.isEmpty { parts.append("Casks: " + casks.joined(separator: ", ")) }
+    return parts.isEmpty ? nil : "Requires " + parts.joined(separator: " · ")
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case macos, formula, cask
+  }
+
+  init(macos: String? = nil, formulae: [String] = [], casks: [String] = []) {
+    self.macos = macos
+    self.formulae = formulae
+    self.casks = casks
+  }
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    if let req = try? c.decode([String: [String]].self, forKey: .macos),
+      let (op, versions) = req.first, let ver = versions.first
+    {
+      macos = op == ">=" ? ver + "+" : "\(op) \(ver)"
+    } else {
+      macos = nil
+    }
+    formulae = (try? c.decode([String].self, forKey: .formula)) ?? []
+    casks = (try? c.decode([String].self, forKey: .cask)) ?? []
+  }
+}
+
 struct Cask: Identifiable {
   let id, name, installed, latest, path: String
   let automatic, pinned, outdated: Bool
@@ -8,6 +45,9 @@ struct Cask: Identifiable {
   var deprecated = false
   var qualified: String? = nil
   var homepage: URL? = nil
+  var caveats: String? = nil
+  var dependsOn: CaskDependsOn? = nil
+  var zapPaths: [String] = []
   var target: String { qualified ?? id }
   var valid: Bool {
     let parts = target.components(separatedBy: "/")
@@ -37,6 +77,7 @@ struct CaskArtifact: Decodable, Sendable {
   let keys: Set<String>
   let target: String?
   let uninstallQuits: [String]
+  let zapPaths: [String]
   var hasApp: Bool { keys.contains("app") }
 
   private struct DynamicKey: CodingKey {
@@ -61,6 +102,23 @@ struct CaskArtifact: Decodable, Sendable {
     }
   }
 
+  private struct ZapRule: Decodable {
+    let paths: [String]
+    private enum CodingKeys: String, CodingKey { case trash, delete, rmdir }
+    init(from decoder: Decoder) throws {
+      let container = try decoder.container(keyedBy: CodingKeys.self)
+      var collected = [String]()
+      for key in [CodingKeys.trash, .delete, .rmdir] {
+        if let single = try? container.decode(String.self, forKey: key) {
+          collected.append(single)
+        } else if let list = try? container.decode([String].self, forKey: key) {
+          collected.append(contentsOf: list)
+        }
+      }
+      paths = collected
+    }
+  }
+
   init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: DynamicKey.self)
     keys = Set(container.allKeys.map(\.stringValue))
@@ -71,6 +129,11 @@ struct CaskArtifact: Decodable, Sendable {
         try? container.decode([UninstallRule].self, forKey: $0)
       } ?? []
     uninstallQuits = rules.flatMap(\.quit)
+    let zaps =
+      DynamicKey(stringValue: "zap").flatMap {
+        try? container.decode([ZapRule].self, forKey: $0)
+      } ?? []
+    zapPaths = zaps.flatMap(\.paths)
   }
 }
 
@@ -88,13 +151,16 @@ struct CaskPayload: Decodable, Sendable {
   let pinned: Bool?
   let disabled: Bool?
   let deprecated: Bool?
+  let caveats: String?
+  let dependsOn: CaskDependsOn?
   let artifacts: [CaskArtifact]?
 
   private enum CodingKeys: String, CodingKey {
     case token, tap, name, desc, homepage, version, installed, sha256, pinned, disabled,
-      deprecated, artifacts
+      deprecated, caveats, artifacts
     case fullToken = "full_token"
     case autoUpdates = "auto_updates"
+    case dependsOn = "depends_on"
   }
 
   init(from decoder: Decoder) throws {
@@ -112,6 +178,10 @@ struct CaskPayload: Decodable, Sendable {
     pinned = try? c.decode(Bool.self, forKey: .pinned)
     disabled = try? c.decode(Bool.self, forKey: .disabled)
     deprecated = try? c.decode(Bool.self, forKey: .deprecated)
+    let rawCaveats = (try? c.decode(String.self, forKey: .caveats))?.trimmingCharacters(
+      in: .whitespacesAndNewlines)
+    caveats = rawCaveats?.isEmpty == false ? rawCaveats : nil
+    dependsOn = try? c.decode(CaskDependsOn.self, forKey: .dependsOn)
     artifacts = try? c.decode([CaskArtifact].self, forKey: .artifacts)
   }
 }
@@ -204,6 +274,7 @@ enum Brew {
       }
       let regular = standard.contains(token) || standard.contains(full)
       let website = URL(string: item.homepage ?? "")
+      let zaps = (item.artifacts ?? []).flatMap(\.zapPaths)
       inv.casks.append(
         Cask(
           id: token, name: name, installed: installed, latest: latest, path: path,
@@ -212,7 +283,8 @@ enum Brew {
           outdated: pending.contains(token) || pending.contains(full),
           standardUpdate: regular, disabled: item.disabled ?? false,
           deprecated: item.deprecated ?? false, qualified: full,
-          homepage: website?.scheme == "https" && website?.host != nil ? website : nil))
+          homepage: website?.scheme == "https" && website?.host != nil ? website : nil,
+          caveats: item.caveats, dependsOn: item.dependsOn, zapPaths: zaps))
       guard inv.casks.last?.valid == true else {
         throw Failure(message: "Invalid Homebrew cask name.")
       }

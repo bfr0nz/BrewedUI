@@ -16,6 +16,9 @@ struct Command: Identifiable {
     switch operation {
     case .install(let plan, _):
       return (plan.existing == nil ? "Install " : "Adopt ") + plan.app.name
+    case .uninstall(let c, let zap):
+      return (zap ? "Uninstall & Zap " : "Uninstall ") + c.name
+    case .reinstall(let c): return "Reinstall " + c.name
     case .pin(let c): return (c.pinned ? "Unpin " : "Pin ") + c.name
     case .cleanup: return "Clean Up"
     case .update: return "Update Homebrew"
@@ -31,6 +34,13 @@ struct Command: Identifiable {
         : "Homebrew will try to manage the existing app in place. Future upgrades and removal will be handled by Homebrew. Adoption can fail if the files differ.")
         + " Dependencies may be installed."
         + (plan.app.helpers ? " This cask also includes command-line helpers." : "")
+    case .uninstall(_, let zap):
+      return zap
+        ? "Homebrew will remove this app and delete its declared preferences, caches and support files. This cannot be undone. Unused dependencies will be kept."
+        : "Homebrew will remove this app from Homebrew management. App preferences and user data are normally left behind. Unused dependencies will be kept."
+    case .reinstall:
+      return
+        "Save your work. Homebrew will download and reinstall this app, and may quit it if it is running."
     case .pin(let c):
       return c.pinned
         ? "Homebrew can upgrade this cask again."
@@ -106,6 +116,31 @@ extension Library {
     command = Command(operation: .upgrade([c]), retrying: true)
   }
   func appendLog(_ entry: String) { log = String((entry + "\n\n" + log).prefix(262144)) }
+  func exportBrewfile() {
+    guard idle else { return }
+    let panel = NSSavePanel()
+    panel.title = "Export Cask Brewfile"
+    panel.nameFieldStringValue = "Brewfile"
+    panel.canCreateDirectories = true
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    problem = ""
+    busy = "Exporting Brewfile…"
+    Task {
+      do {
+        let content = try await Brew.run(.bundleDump)
+        guard !content.contains("[Output truncated]") else {
+          throw Brew.Failure(message: "Brewfile output exceeded the size limit.")
+        }
+        try Data(content.utf8).write(to: url, options: .atomic)
+        appendLog("$ brew bundle dump --cask --file=-\nSaved Brewfile to " + url.path)
+      } catch {
+        problem = "Export failed. See Activity for details."
+        appendLog("$ brew bundle dump --cask --file=-\n" + error.localizedDescription)
+      }
+      busy = ""
+      if live { schedule.reschedule() }
+    }
+  }
   func execute(_ action: Command, run: @Sendable (BrewCommand) async throws -> String = Brew.run)
     async
   {

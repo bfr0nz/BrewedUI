@@ -186,6 +186,13 @@ struct Dashboard: View {
         } label: {
           Image(systemName: "arrow.clockwise")
         }.keyboardShortcut("r").help("Check installed casks again")
+        if library.page == .installed {
+          Button {
+            library.exportBrewfile()
+          } label: {
+            Image(systemName: "square.and.arrow.up")
+          }.disabled(library.inv.casks.isEmpty).help("Export installed casks to a Brewfile")
+        }
         Button("Update Homebrew") { library.command = Command(operation: .update) }.help(
           "Refresh Homebrew and package definitions")
         if library.page == .updates && !library.selectedReady.isEmpty {

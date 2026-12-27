@@ -64,6 +64,8 @@ struct CatalogApp: Identifiable, Equatable, Sendable {
   let homepage: URL?
   let helpers: Bool
   let checksum: String
+  let caveats: String?
+  let dependsOn: CaskDependsOn?
   var target: String { "homebrew/cask/" + id }
   var destination: String { LocalApp.primaryRoot + "/" + filename }
 
@@ -92,6 +94,8 @@ struct CatalogApp: Identifiable, Equatable, Sendable {
     checksum = row.sha256 ?? ""
     let site = URL(string: row.homepage ?? "")
     homepage = site?.scheme == "https" && site?.host != nil ? site : nil
+    caveats = row.caveats
+    dependsOn = row.dependsOn
     helpers = artifacts.contains {
       !$0.keys.allSatisfy(["app", "target", "zap", "uninstall"].contains)
     }
