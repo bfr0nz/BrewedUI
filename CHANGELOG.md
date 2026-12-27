@@ -10,8 +10,10 @@ These milestones describe the source in this repository. Version numbers refer t
 - Reinstall casks from the row menu (`brew reinstall --cask --yes`) with running-app warnings and confirmation.
 - Surface Homebrew `caveats` and `depends_on` requirements (macOS version, formulae and casks) directly in the Review confirmation sheet before installing, upgrading, reinstalling or uninstalling.
 
-### Brewfile export and tap visibility
+### Brewfile export, inspector, filtering and taps
 
+- Click any cask row in **Installed**, **Updates** or **Greedy settings** to open a native collapsible detail inspector showing description, install date, tap source, app location (with Finder reveal), dependencies, caveats, a copyable Terminal command and quick actions.
+- Filter **Installed** casks with quick segmented pills (**All**, **Updates**, **Held & Pinned**, **Third-party**, **Self-updating**) and search across app descriptions in addition to names and tokens.
 - Export installed casks to a `Brewfile` (`brew bundle dump --cask --file=-`) from the **Installed** header using the native macOS Save panel.
 - List installed Homebrew taps (`brew tap-info --json=v1 --installed`) in **Health** with Official/Third-party badges, cask/formula counts and HTTPS repository links.
 

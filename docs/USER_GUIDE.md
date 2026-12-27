@@ -33,7 +33,7 @@ Use **Rescan** to refresh the local list and catalog after moving an app. If the
 
 ## Your first update
 
-1. Press **⌘R** to check. Search by app name or Homebrew token. Third-party apps show their full tap name.
+1. Press **⌘R** to check. Search by app name, Homebrew token or description, and use the filter bar on **Installed** (**All**, **Updates**, **Held & Pinned**, **Third-party**, **Self-updating**) to narrow the list. Click any cask row to open the right-hand detail inspector with its install date, location, dependencies, caveats and copyable Terminal command. Third-party apps show their full tap name.
 2. Open **Updates**. Select the apps you want, then choose **Upgrade Selected**. If an app needs to stay open, use its **…** menu to snooze it.
 3. Review the versions, running-app warnings and commands. Cancel to leave everything as it was, or approve to start the queue.
 4. Follow **Upgrade queue** and open **Activity** for Homebrew output. A skipped job can mean the app has already updated itself.

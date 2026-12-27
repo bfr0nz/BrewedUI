@@ -45,9 +45,13 @@ struct Cask: Identifiable {
   var deprecated = false
   var qualified: String? = nil
   var homepage: URL? = nil
+  var desc = ""
+  var tap = "homebrew/cask"
+  var installedDate: Date? = nil
   var caveats: String? = nil
   var dependsOn: CaskDependsOn? = nil
   var zapPaths: [String] = []
+  var isThirdParty: Bool { tap != "homebrew/cask" }
   var target: String { qualified ?? id }
   var valid: Bool {
     let parts = target.components(separatedBy: "/")
@@ -146,6 +150,7 @@ struct CaskPayload: Decodable, Sendable {
   let homepage: String?
   let version: String
   let installed: String?
+  let installedTime: Double?
   let sha256: String?
   let autoUpdates: Bool?
   let pinned: Bool?
@@ -160,6 +165,7 @@ struct CaskPayload: Decodable, Sendable {
       deprecated, caveats, artifacts
     case fullToken = "full_token"
     case autoUpdates = "auto_updates"
+    case installedTime = "installed_time"
     case dependsOn = "depends_on"
   }
 
@@ -173,6 +179,7 @@ struct CaskPayload: Decodable, Sendable {
     desc = try? c.decode(String.self, forKey: .desc)
     homepage = try? c.decode(String.self, forKey: .homepage)
     installed = try? c.decode(String.self, forKey: .installed)
+    installedTime = try? c.decode(Double.self, forKey: .installedTime)
     sha256 = try? c.decode(String.self, forKey: .sha256)
     autoUpdates = try? c.decode(Bool.self, forKey: .autoUpdates)
     pinned = try? c.decode(Bool.self, forKey: .pinned)
@@ -275,6 +282,7 @@ enum Brew {
       let regular = standard.contains(token) || standard.contains(full)
       let website = URL(string: item.homepage ?? "")
       let zaps = (item.artifacts ?? []).flatMap(\.zapPaths)
+      let installedDate = item.installedTime.map { Date(timeIntervalSince1970: $0) }
       inv.casks.append(
         Cask(
           id: token, name: name, installed: installed, latest: latest, path: path,
@@ -284,6 +292,7 @@ enum Brew {
           standardUpdate: regular, disabled: item.disabled ?? false,
           deprecated: item.deprecated ?? false, qualified: full,
           homepage: website?.scheme == "https" && website?.host != nil ? website : nil,
+          desc: item.desc ?? "", tap: tap, installedDate: installedDate,
           caveats: item.caveats, dependsOn: item.dependsOn, zapPaths: zaps))
       guard inv.casks.last?.valid == true else {
         throw Failure(message: "Invalid Homebrew cask name.")

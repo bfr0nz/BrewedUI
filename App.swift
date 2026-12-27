@@ -78,8 +78,22 @@ struct Dashboard: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(nsColor: .textBackgroundColor))
     }.tint(amber)
+      .inspector(
+        isPresented: Binding(
+          get: { library.inspectedCask != nil },
+          set: { if !$0 { library.inspecting = nil } })
+      ) {
+        if let c = library.inspectedCask {
+          CaskInspector(library: library, c: c)
+            .inspectorColumnWidth(min: 270, ideal: 310, max: 380)
+        }
+      }
       .onChange(of: library.page) {
         library.query = ""
+        library.filter = .all
+        if library.page != .installed && library.page != .updates && library.page != .policy {
+          library.inspecting = nil
+        }
       }
       .sheet(item: $library.command) { action in
         Review(
@@ -260,7 +274,14 @@ struct Dashboard: View {
           }.buttonStyle(.plain)
         }
       }.padding(10).background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 9))
-        .padding(.bottom, 17)
+        .padding(.bottom, library.page == .installed ? 11 : 17)
+      if library.page == .installed {
+        Picker("Filter", selection: $library.filter) {
+          ForEach(CaskFilter.allCases, id: \.self) { f in
+            Text(f.rawValue).tag(f)
+          }
+        }.labelsHidden().pickerStyle(.segmented).padding(.bottom, 15)
+      }
       HStack {
         if library.page == .updates {
           Toggle(
@@ -291,14 +312,16 @@ struct Dashboard: View {
       Divider()
       if library.visible.isEmpty {
         ContentUnavailableView(
-          !library.query.isEmpty
+          !library.query.isEmpty || (library.page == .installed && library.filter != .all)
             ? "No matches"
             : !library.busy.isEmpty
               ? library.busy
               : library.inv.checked == nil
                 ? "Check for updates with ⌘R"
                 : library.page == .updates ? "No cask updates found" : "No installed casks",
-          systemImage: !library.query.isEmpty ? "magnifyingglass" : "shippingbox")
+          systemImage: !library.query.isEmpty
+            || (library.page == .installed && library.filter != .all)
+            ? "magnifyingglass" : "shippingbox")
       } else {
         ScrollView {
           LazyVStack(spacing: 0) {
@@ -389,6 +412,14 @@ struct Dashboard: View {
       }.frame(width: 120, alignment: .trailing)
       Actions(library: library, c: c)
     }.padding(.horizontal, 9).frame(height: 58)
+      .background(
+        library.inspecting == c.target ? amber.opacity(0.09) : Color.clear,
+        in: RoundedRectangle(cornerRadius: 8)
+      )
+      .contentShape(Rectangle())
+      .onTapGesture {
+        library.inspecting = (library.inspecting == c.target) ? nil : c.target
+      }
   }
   func binding(_ c: Cask) -> Binding<OverrideMode> {
     Binding(

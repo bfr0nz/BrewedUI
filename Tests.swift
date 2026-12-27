@@ -91,6 +91,19 @@ import Foundation
     precondition(model.greedy(list[1]))
     model.inv.forcedList = []
     model.mode = .greedy
+    model.page = .installed
+    model.filter = .updates
+    precondition(model.visible.map(\.id) == ["regular", "self-updating", "pinned", "rolling"])
+    model.filter = .held
+    precondition(model.visible.map(\.id) == ["pinned"])
+    model.filter = .selfUpdating
+    precondition(model.visible.map(\.id) == ["self-updating"])
+    model.filter = .thirdParty
+    precondition(model.visible.isEmpty)
+    model.filter = .all
+    model.inspecting = "regular"
+    precondition(model.inspectedCask?.id == "regular")
+    model.inspecting = nil
     precondition(BrewCommand.config.readOnlyTimeout != nil)
     precondition(BrewCommand.outdated.readOnlyTimeout != nil)
     precondition(BrewCommand.taps.readOnlyTimeout != nil)

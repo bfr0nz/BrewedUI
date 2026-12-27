@@ -273,3 +273,163 @@ struct QueueView: View {
     }
   }
 }
+
+struct CaskInspector: View {
+  let library: Library
+  let c: Cask
+  @LocalState private var copied = false
+
+  private var terminalCommand: String {
+    if library.eligible(c) {
+      return "brew " + BrewCommand.upgrade([c]).arguments.joined(separator: " ")
+    }
+    return "brew info --cask " + c.target
+  }
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 16) {
+        HStack(alignment: .top, spacing: 12) {
+          AppIcon(c: c).frame(width: 44, height: 44)
+          VStack(alignment: .leading, spacing: 4) {
+            Text(c.name).font(.title3.bold())
+            Text(c.target).font(.caption.monospaced()).foregroundStyle(.secondary)
+              .textSelection(.enabled)
+          }
+          Spacer()
+          Button {
+            library.inspecting = nil
+          } label: {
+            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+          }.buttonStyle(.plain).help("Close inspector")
+        }
+
+        if !c.desc.isEmpty {
+          Text(c.desc).font(.callout).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+
+        Divider()
+
+        VStack(alignment: .leading, spacing: 8) {
+          Text("Details").font(.headline)
+          detailRow("Installed", c.installed, mono: true)
+          detailRow("Latest", c.latest, mono: true, highlight: c.outdated)
+          if let date = c.installedDate {
+            detailRow("Installed on", date.formatted(date: .abbreviated, time: .omitted))
+          }
+          detailRow("Source", c.tap + (c.isThirdParty ? " (Third-party)" : ""))
+          detailRow(
+            "Updates",
+            (c.automatic ? "Self-updating" : "Standard")
+              + (c.pinned ? " · Pinned" : "")
+              + (c.disabled ? " · Disabled" : "")
+              + (c.deprecated ? " · Deprecated" : ""))
+          if !c.path.isEmpty {
+            HStack(alignment: .top) {
+              Text("Location").foregroundStyle(.secondary).frame(width: 84, alignment: .leading)
+              VStack(alignment: .leading, spacing: 4) {
+                Text(c.path).font(.caption.monospaced()).textSelection(.enabled)
+                Button("Show in Finder") {
+                  NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: c.path)])
+                }.buttonStyle(.link).font(.caption)
+              }
+            }.font(.callout)
+          }
+          if let home = c.homepage {
+            HStack(alignment: .top) {
+              Text("Homepage").foregroundStyle(.secondary).frame(width: 84, alignment: .leading)
+              Link(home.host ?? home.absoluteString, destination: home)
+            }.font(.callout)
+          }
+          if let notes = c.notes {
+            HStack(alignment: .top) {
+              Text("Releases").foregroundStyle(.secondary).frame(width: 84, alignment: .leading)
+              Link("Release Notes ↗", destination: notes)
+            }.font(.callout)
+          }
+        }
+
+        if let deps = c.dependsOn?.summary {
+          Divider()
+          VStack(alignment: .leading, spacing: 6) {
+            Text("Dependencies").font(.headline)
+            Text(deps).font(.callout).foregroundStyle(.secondary)
+              .fixedSize(horizontal: false, vertical: true)
+          }
+        }
+
+        if let caveats = c.caveats {
+          Divider()
+          VStack(alignment: .leading, spacing: 6) {
+            Text("Caveats").font(.headline)
+            Text(caveats).font(.callout).foregroundStyle(amber)
+              .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+          }
+        }
+
+        Divider()
+
+        VStack(alignment: .leading, spacing: 8) {
+          HStack {
+            Label("Terminal command", systemImage: "terminal").font(.caption.weight(.semibold))
+              .foregroundStyle(.secondary)
+            Spacer()
+            Button(copied ? "Copied" : "Copy") {
+              NSPasteboard.general.clearContents()
+              NSPasteboard.general.setString(terminalCommand, forType: .string)
+              copied = true
+              Task {
+                try? await Task.sleep(for: .seconds(1.5))
+                copied = false
+              }
+            }.buttonStyle(.borderless).font(.caption)
+          }
+          Text(terminalCommand).font(.system(.caption, design: .monospaced))
+            .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10).background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+        }
+
+        Divider()
+
+        VStack(spacing: 8) {
+          if library.eligible(c) {
+            Button {
+              library.stage([c])
+            } label: {
+              Text("Upgrade…").frame(maxWidth: .infinity)
+            }.buttonStyle(.borderedProminent).disabled(!library.idle)
+          }
+          HStack(spacing: 8) {
+            if !c.disabled {
+              Button("Reinstall…") {
+                library.command = Command(operation: .reinstall(c))
+              }.frame(maxWidth: .infinity).disabled(!library.idle)
+            }
+            Button(c.pinned ? "Unpin…" : "Pin…") {
+              library.command = Command(operation: .pin(c))
+            }.frame(maxWidth: .infinity).disabled(!library.idle)
+          }
+          Button(role: .destructive) {
+            library.command = Command(operation: .uninstall(c, zap: false))
+          } label: {
+            Text("Uninstall…").frame(maxWidth: .infinity)
+          }.disabled(!library.idle)
+        }
+      }.padding(18)
+    }.background(Color(nsColor: .windowBackgroundColor))
+  }
+
+  private func detailRow(
+    _ label: String, _ value: String, mono: Bool = false, highlight: Bool = false
+  ) -> some View {
+    HStack(alignment: .top) {
+      Text(label).foregroundStyle(.secondary).frame(width: 84, alignment: .leading)
+      Text(value)
+        .font(mono ? .system(.callout, design: .monospaced) : .callout)
+        .foregroundStyle(highlight ? amber : .primary)
+        .textSelection(.enabled)
+      Spacer(minLength: 0)
+    }.font(.callout)
+  }
+}

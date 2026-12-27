@@ -13,6 +13,13 @@ enum OverrideMode: String, CaseIterable, Sendable {
   case standard = "Standard"
   case greedy = "Greedy"
 }
+enum CaskFilter: String, CaseIterable, Sendable {
+  case all = "All"
+  case updates = "Updates"
+  case held = "Held & Pinned"
+  case thirdParty = "Third-party"
+  case selfUpdating = "Self-updating"
+}
 enum Page: String, CaseIterable {
   case installed = "Installed"
   case discover = "Discover"
@@ -62,6 +69,8 @@ enum Page: String, CaseIterable {
   @ObservationIgnored var resumeTask: Task<Void, Never>?
   var inv = Inventory()
   var page = Page.installed
+  var filter = CaskFilter.all
+  var inspecting: String?
   var query = ""
   var busy = ""
   var quick: Command? { didSet { if quick == nil && live { schedule.reschedule() } } }
@@ -92,11 +101,26 @@ enum Page: String, CaseIterable {
     return global || (mode == .homebrew && inv.greedy.contains(c.id))
   }
   func eligible(_ c: Cask) -> Bool { c.isEligible(greedy: greedy(c)) && holds.status(c) == nil }
+  var inspectedCask: Cask? {
+    inspecting.flatMap { target in inv.casks.first { $0.target == target } }
+  }
+  func matchesFilter(_ c: Cask) -> Bool {
+    guard page == .installed else { return true }
+    switch filter {
+    case .all: return true
+    case .updates: return c.outdated
+    case .held: return c.pinned || holds.status(c) != nil
+    case .thirdParty: return c.isThirdParty
+    case .selfUpdating: return c.automatic
+    }
+  }
   var ready: [Cask] { inv.checked == nil ? [] : inv.casks.filter(eligible) }
   var visible: [Cask] {
     inv.casks.filter { c in
       (page != .updates || c.outdated)
-        && (query.isEmpty || (c.name + " " + c.target).localizedCaseInsensitiveContains(query))
+        && matchesFilter(c)
+        && (query.isEmpty
+          || (c.name + " " + c.target + " " + c.desc).localizedCaseInsensitiveContains(query))
     }
   }
   func perform(_ action: Command? = nil, cached: Bool = false) {
