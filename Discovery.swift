@@ -67,43 +67,35 @@ struct CatalogApp: Identifiable, Equatable, Sendable {
   var target: String { "homebrew/cask/" + id }
   var destination: String { LocalApp.primaryRoot + "/" + filename }
 
-  init?(_ row: [String: Any]) {
-    guard let token = row["token"] as? String, Brew.validToken(token),
-      row["tap"] as? String == "homebrew/cask",
-      row["disabled"] as? Bool != true, row["deprecated"] as? Bool != true,
-      let release = row["version"] as? String,
-      let artifacts = row["artifacts"] as? [[String: Any]]
+  init?(_ row: CaskPayload) {
+    guard Brew.validToken(row.token),
+      row.tap == "homebrew/cask",
+      row.disabled != true, row.deprecated != true,
+      let artifacts = row.artifacts
     else { return nil }
     let allowed: Set<String> = [
       "app", "target", "binary", "command_wrapper", "manpage", "zap", "uninstall",
       "bash_completion", "zsh_completion", "fish_completion",
     ]
-    let apps = artifacts.filter { $0["app"] != nil }
+    let apps = artifacts.filter(\.hasApp)
     let prefix = LocalApp.primaryRoot + "/"
-    guard apps.count == 1, let path = apps.first?["target"] as? String,
+    guard apps.count == 1, let path = apps.first?.target,
       path.hasPrefix(prefix), path.hasSuffix(".app"),
       path == prefix + URL(fileURLWithPath: path).lastPathComponent,
-      artifacts.allSatisfy({ Set($0.keys).isSubset(of: allowed) })
+      artifacts.allSatisfy({ $0.keys.isSubset(of: allowed) })
     else { return nil }
-    id = token
-    version = release
+    id = row.token
+    version = row.version
     filename = URL(fileURLWithPath: path).lastPathComponent
-    name = (row["name"] as? [String])?.first ?? token
-    summary = row["desc"] as? String ?? ""
-    checksum = row["sha256"] as? String ?? ""
-    let site = URL(string: row["homepage"] as? String ?? "")
+    name = row.name?.first ?? row.token
+    summary = row.desc ?? ""
+    checksum = row.sha256 ?? ""
+    let site = URL(string: row.homepage ?? "")
     homepage = site?.scheme == "https" && site?.host != nil ? site : nil
     helpers = artifacts.contains {
       !$0.keys.allSatisfy(["app", "target", "zap", "uninstall"].contains)
     }
-    var ids = Set<String>()
-    for artifact in artifacts {
-      for rule in artifact["uninstall"] as? [[String: Any]] ?? [] {
-        if let value = rule["quit"] as? String { ids.insert(value) }
-        if let values = rule["quit"] as? [String] { ids.formUnion(values) }
-      }
-    }
-    identifiers = ids
+    identifiers = Set(artifacts.flatMap(\.uninstallQuits))
   }
   func matches(_ app: LocalApp) -> Bool {
     !app.protectedApp && !app.bundleID.isEmpty && identifiers.contains(app.bundleID)
@@ -142,11 +134,17 @@ struct Discovery: Sendable {
     }
     checked = Date()
   }
+  private struct LossyPayload: Decodable {
+    let value: CaskPayload?
+    init(from decoder: Decoder) throws {
+      value = try? CaskPayload(from: decoder)
+    }
+  }
   static func decode(_ data: Data) throws -> [CatalogApp] {
-    guard let rows = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+    guard let rows = try? JSONDecoder().decode([LossyPayload].self, from: data) else {
       throw Brew.Failure(message: "Unexpected Homebrew catalog format.")
     }
-    let apps = rows.compactMap(CatalogApp.init)
+    let apps = rows.compactMap(\.value).compactMap(CatalogApp.init)
     guard !apps.isEmpty else {
       throw Brew.Failure(message: "The Homebrew catalog has no compatible apps.")
     }
@@ -259,12 +257,10 @@ private final class CappedDownload: NSObject, URLSessionDataDelegate, @unchecked
 extension Discovery {
   static func load(previous: [CatalogApp], refresh: Bool) async throws -> Discovery {
     var result = Discovery()
-    let rows = try await Brew.rows(.installed)
+    let items = try await Brew.casks(.installed)
     result.managed = Set(
-      rows.flatMap { row in
-        (row["artifacts"] as? [[String: Any]] ?? []).compactMap {
-          $0["app"] == nil ? nil : $0["target"] as? String
-        }
+      items.flatMap { item in
+        (item.artifacts ?? []).compactMap { $0.hasApp ? $0.target : nil }
       })
     result.local = LocalApp.scan()
     result.catalog = previous
@@ -303,9 +299,9 @@ struct Installation: Sendable {
   }
   func preflight() async throws -> String {
     try checkDestination()
-    let rows = try await Brew.rows(.inspect(app.id))
-    guard rows.count == 1, let row = rows.first, row["installed"] is NSNull,
-      let current = CatalogApp(row), current.id == app.id, current.filename == app.filename,
+    let items = try await Brew.casks(.inspect(app.id))
+    guard items.count == 1, let item = items.first, item.installed == nil,
+      let current = CatalogApp(item), current.id == app.id, current.filename == app.filename,
       current.version == app.version, current.helpers == app.helpers,
       current.checksum == app.checksum, existing.map(current.matches) ?? true
     else {

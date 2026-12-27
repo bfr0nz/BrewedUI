@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct BrewMenu: View {
-  @ObservedObject var library: Library
+  let library: Library
   @Environment(\.openWindow) private var openWindow
   @Environment(\.dismiss) private var dismiss
   func show(_ page: Page) {

@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct HealthView: View {
-  @ObservedObject var library: Library
+  let library: Library
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 16) {

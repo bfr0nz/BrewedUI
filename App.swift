@@ -3,7 +3,7 @@ import SwiftUI
 
 let amber = Color(red: 0.89, green: 0.35, blue: 0.09)
 @main struct BrewedUI: App {
-  @StateObject private var library = Library(live: true)
+  @LocalState private var library = Library(live: true)
   var body: some Scene {
     Window("BrewedUI", id: "main") {
       Dashboard(library: library).frame(minWidth: 930, minHeight: 600)
@@ -17,11 +17,19 @@ let amber = Color(red: 0.89, green: 0.35, blue: 0.09)
 }
 
 struct MenuIcon: View {
-  @ObservedObject var library: Library
-  @ObservedObject var schedule: Schedule
+  let library: Library
+  let schedule: Schedule
+  private var statusLabel: String {
+    if !library.busy.isEmpty { return "BrewedUI: " + library.busy }
+    if !library.problem.isEmpty { return "BrewedUI: Action needed" }
+    if schedule.count && !library.ready.isEmpty {
+      return "BrewedUI: \(library.ready.count) ready to upgrade"
+    }
+    return "BrewedUI"
+  }
   var body: some View {
     HStack(spacing: 2) {
-      Image(systemName: "mug.fill").accessibilityLabel("BrewedUI")
+      Image(systemName: "mug.fill")
       if !library.busy.isEmpty {
         Text("↻")
       } else if !library.problem.isEmpty {
@@ -29,16 +37,17 @@ struct MenuIcon: View {
       } else if schedule.count && !library.ready.isEmpty {
         Text(String(library.ready.count))
       }
-    }
+    }.accessibilityElement(children: .ignore).accessibilityLabel(statusLabel)
   }
 }
 
 struct Dashboard: View {
-  @ObservedObject var library: Library
+  @Bindable var library: Library
   var body: some View {
-    HStack(spacing: 0) {
-      sidebar.frame(width: 209).background(Color(nsColor: .windowBackgroundColor))
-      Divider()
+    NavigationSplitView {
+      sidebar
+        .navigationSplitViewColumnWidth(min: 200, ideal: 215, max: 250)
+    } detail: {
       VStack(alignment: .leading, spacing: 0) {
         header
         if !library.problem.isEmpty {
@@ -65,10 +74,10 @@ struct Dashboard: View {
           if library.page == .policy { settings }
           listing
         }
-      }.padding(.horizontal, 28).padding(.top, 31).padding(.bottom, 18)
+      }.padding(.horizontal, 28).padding(.top, 20).padding(.bottom, 18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(nsColor: .textBackgroundColor))
-    }.ignoresSafeArea(.container, edges: .top).tint(amber)
+    }.tint(amber)
       .onChange(of: library.page) {
         library.query = ""
       }
@@ -83,8 +92,23 @@ struct Dashboard: View {
       }
       .sheet(item: $library.snoozing) { c in Snooze(library: library, c: c) }
   }
+  private static let libraryPages: [Page] = [.installed, .discover, .updates]
+  private static let managePages: [Page] = [.health, .queue, .policy, .preferences, .history]
   var sidebar: some View {
-    VStack(alignment: .leading, spacing: 5) {
+    List(selection: $library.page) {
+      Section("Library") {
+        ForEach(Self.libraryPages, id: \.self) { p in
+          sidebarRow(p)
+        }
+      }
+      Section("Manage") {
+        ForEach(Self.managePages, id: \.self) { p in
+          sidebarRow(p)
+        }
+      }
+    }
+    .listStyle(.sidebar)
+    .safeAreaInset(edge: .top, spacing: 0) {
       HStack(spacing: 10) {
         Image(systemName: "mug.fill").font(.system(size: 21)).foregroundStyle(.white)
           .frame(width: 39, height: 39).background(
@@ -92,54 +116,39 @@ struct Dashboard: View {
               colors: [.orange, amber], startPoint: .topLeading, endPoint: .bottomTrailing),
             in: RoundedRectangle(cornerRadius: 11))
         Text("BrewedUI").font(.system(size: 20, weight: .bold, design: .rounded))
-      }.padding(.leading, 9).padding(.bottom, 23)
-      ForEach(Page.allCases, id: \.self) { p in
-        if p == .installed || p == .health {
-          Text(p == .installed ? "LIBRARY" : "MANAGE").font(.system(size: 10, weight: .bold))
-            .tracking(1.2).foregroundStyle(.secondary)
-            .padding(.leading, 11).padding(.top, p == .health ? 11 : 0).padding(.bottom, 3)
-        }
+        Spacer()
+      }.padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
+    }
+    .safeAreaInset(edge: .bottom, spacing: 0) {
+      VStack(alignment: .leading, spacing: 6) {
         Button {
-          library.page = p
+          library.page = .policy
         } label: {
-          HStack(spacing: 9) {
-            Image(systemName: p.symbol).frame(width: 18)
-            Text(p.rawValue).fontWeight(.medium)
-            Spacer()
-            if p == .installed || p == .updates {
-              Text(
-                String(
-                  p == .installed
-                    ? library.inv.casks.count : library.inv.casks.filter(\.outdated).count)
-              ).font(.caption.bold())
-                .padding(.horizontal, 7).padding(.vertical, 2).background(
-                  Color.primary.opacity(0.07), in: Capsule())
-            }
-          }.padding(.horizontal, 10).frame(height: 35).contentShape(Rectangle())
-            .foregroundStyle(library.page == p ? amber : Color.primary)
-            .background(
-              library.page == p ? amber.opacity(0.13) : Color.clear,
-              in: RoundedRectangle(cornerRadius: 8))
+          VStack(alignment: .leading, spacing: 6) {
+            Label(
+              "Greedy \(library.mode == "Latest" || library.mode == "Self-updating" ? "partial" : library.global ? "on" : "off")",
+              systemImage: "slider.horizontal.3"
+            )
+            .fontWeight(.semibold)
+            Text(
+              "\(library.inv.casks.filter(library.greedy).count) of \(library.inv.casks.count) casks included"
+            ).font(.caption).foregroundStyle(.secondary)
+          }.frame(maxWidth: .infinity, alignment: .leading).padding(13)
+            .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
         }.buttonStyle(.plain)
-      }
-      Spacer()
-      Button {
-        library.page = .policy
-      } label: {
-        VStack(alignment: .leading, spacing: 6) {
-          Label(
-            "Greedy \(library.mode == "Latest" || library.mode == "Self-updating" ? "partial" : library.global ? "on" : "off")",
-            systemImage: "slider.horizontal.3"
-          )
-          .fontWeight(.semibold)
-          Text(
-            "\(library.inv.casks.filter(library.greedy).count) of \(library.inv.casks.count) casks included"
-          ).font(.caption).foregroundStyle(.secondary)
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(13)
-          .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
-      }.buttonStyle(.plain)
-      Text("Homebrew " + library.inv.version).font(.caption).foregroundStyle(.secondary).padding(10)
-    }.padding(.horizontal, 14).padding(.top, 47).padding(.bottom, 12)
+        Text("Homebrew " + library.inv.version).font(.caption).foregroundStyle(.secondary)
+          .padding(.horizontal, 8).padding(.top, 2)
+      }.padding(.horizontal, 14).padding(.vertical, 12)
+    }
+  }
+  @ViewBuilder private func sidebarRow(_ p: Page) -> some View {
+    let count: Int? =
+      p == .installed
+      ? library.inv.casks.count
+      : p == .updates ? library.inv.casks.filter(\.outdated).count : nil
+    Label(p.rawValue, systemImage: p.symbol)
+      .badge(count ?? 0)
+      .tag(p)
   }
   var header: some View {
     HStack(spacing: 9) {

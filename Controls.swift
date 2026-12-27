@@ -50,7 +50,7 @@ struct AppIcon: View {
 }
 
 struct Actions: View {
-  @ObservedObject var library: Library
+  let library: Library
   let c: Cask
   var body: some View {
     Menu {
@@ -87,7 +87,7 @@ struct Actions: View {
 }
 
 struct Snooze: View {
-  @ObservedObject var library: Library
+  let library: Library
   let c: Cask
   @LocalState private var date = Date().addingTimeInterval(86400)
   var body: some View {
@@ -107,7 +107,7 @@ struct Snooze: View {
 }
 
 struct Review: View {
-  @ObservedObject var library: Library
+  let library: Library
   let action: Command
   var compact = false
   var cancel: () -> Void
@@ -165,7 +165,7 @@ struct Review: View {
 }
 
 struct QueueView: View {
-  @ObservedObject var library: Library
+  let library: Library
   var body: some View {
     if library.jobs.isEmpty {
       ContentUnavailableView(

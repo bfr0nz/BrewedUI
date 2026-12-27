@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct DiscoveryView: View {
-  @ObservedObject var library: Library
+  @Bindable var library: Library
   @LocalState private var limit = 50
   private var data: Discovery { library.discovery }
   private var search: String { library.query.trimmingCharacters(in: .whitespacesAndNewlines) }

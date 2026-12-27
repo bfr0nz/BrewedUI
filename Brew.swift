@@ -33,28 +33,120 @@ struct Inventory {
   var version = ""
   var checked: Date?
 }
+struct CaskArtifact: Decodable, Sendable {
+  let keys: Set<String>
+  let target: String?
+  let uninstallQuits: [String]
+  var hasApp: Bool { keys.contains("app") }
+
+  private struct DynamicKey: CodingKey {
+    var stringValue: String
+    var intValue: Int? { nil }
+    init?(stringValue: String) { self.stringValue = stringValue }
+    init?(intValue: Int) { nil }
+  }
+
+  private struct UninstallRule: Decodable {
+    let quit: [String]
+    private enum CodingKeys: String, CodingKey { case quit }
+    init(from decoder: Decoder) throws {
+      let container = try decoder.container(keyedBy: CodingKeys.self)
+      if let single = try? container.decode(String.self, forKey: .quit) {
+        quit = [single]
+      } else if let list = try? container.decode([String].self, forKey: .quit) {
+        quit = list
+      } else {
+        quit = []
+      }
+    }
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: DynamicKey.self)
+    keys = Set(container.allKeys.map(\.stringValue))
+    target =
+      DynamicKey(stringValue: "target").flatMap { try? container.decode(String.self, forKey: $0) }
+    let rules =
+      DynamicKey(stringValue: "uninstall").flatMap {
+        try? container.decode([UninstallRule].self, forKey: $0)
+      } ?? []
+    uninstallQuits = rules.flatMap(\.quit)
+  }
+}
+
+struct CaskPayload: Decodable, Sendable {
+  let token: String
+  let fullToken: String?
+  let tap: String?
+  let name: [String]?
+  let desc: String?
+  let homepage: String?
+  let version: String
+  let installed: String?
+  let sha256: String?
+  let autoUpdates: Bool?
+  let pinned: Bool?
+  let disabled: Bool?
+  let deprecated: Bool?
+  let artifacts: [CaskArtifact]?
+
+  private enum CodingKeys: String, CodingKey {
+    case token, tap, name, desc, homepage, version, installed, sha256, pinned, disabled,
+      deprecated, artifacts
+    case fullToken = "full_token"
+    case autoUpdates = "auto_updates"
+  }
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    token = try c.decode(String.self, forKey: .token)
+    version = try c.decode(String.self, forKey: .version)
+    fullToken = try? c.decode(String.self, forKey: .fullToken)
+    tap = try? c.decode(String.self, forKey: .tap)
+    name = try? c.decode([String].self, forKey: .name)
+    desc = try? c.decode(String.self, forKey: .desc)
+    homepage = try? c.decode(String.self, forKey: .homepage)
+    installed = try? c.decode(String.self, forKey: .installed)
+    sha256 = try? c.decode(String.self, forKey: .sha256)
+    autoUpdates = try? c.decode(Bool.self, forKey: .autoUpdates)
+    pinned = try? c.decode(Bool.self, forKey: .pinned)
+    disabled = try? c.decode(Bool.self, forKey: .disabled)
+    deprecated = try? c.decode(Bool.self, forKey: .deprecated)
+    artifacts = try? c.decode([CaskArtifact].self, forKey: .artifacts)
+  }
+}
+
 enum Brew {
   struct Failure: LocalizedError {
     let message: String
     var errorDescription: String? { message }
   }
 
-  static func rows(_ command: BrewCommand) async throws -> [[String: Any]] {
-    let json = try JSONSerialization.jsonObject(with: Data(await run(command).utf8))
-    guard let rows = (json as? [String: Any])?["casks"] as? [[String: Any]] else {
+  private struct CaskInfoResponse: Decodable {
+    let casks: [CaskPayload]
+  }
+
+  private struct OutdatedResponse: Decodable {
+    struct Entry: Decodable { let name: String }
+    let casks: [Entry]
+  }
+
+  static func casks(_ command: BrewCommand) async throws -> [CaskPayload] {
+    let data = Data(try await run(command).utf8)
+    guard let response = try? JSONDecoder().decode(CaskInfoResponse.self, from: data) else {
       throw Failure(message: "Homebrew returned an unrecognized cask list.")
     }
-    return rows
+    return response.casks
   }
 
   static func names(_ command: BrewCommand) async throws -> Set<String> {
-    Set(
-      try await rows(command).map { row in
-        guard let name = row["name"] as? String, !name.isEmpty else {
-          throw Failure(message: "Unrecognized Homebrew update record.")
-        }
-        return name
-      })
+    let data = Data(try await run(command).utf8)
+    guard let response = try? JSONDecoder().decode(OutdatedResponse.self, from: data),
+      response.casks.allSatisfy({ !$0.name.isEmpty })
+    else {
+      throw Failure(message: "Unrecognized Homebrew update record.")
+    }
+    return Set(response.casks.map(\.name))
   }
 
   static func validAppPath(_ target: String) -> Bool {
@@ -91,36 +183,35 @@ enum Brew {
     let standard = cached ? Set<String>() : try await names(.standard)
     let pending = cached ? Set<String>() : try await names(.outdated).union(standard)
     var seen = Set<String>()
-    for item in try await rows(.installed) {
-      guard let token = item["token"] as? String, validToken(token),
-        let installed = item["installed"] as? String, let latest = item["version"] as? String
-      else {
+    for item in try await casks(.installed) {
+      guard validToken(item.token), let installed = item.installed else {
         throw Failure(message: "Unexpected Homebrew cask metadata.")
       }
-      let artifacts = item["artifacts"] as? [[String: Any]] ?? []
-      let target = artifacts.first { $0["app"] != nil }?["target"] as? String ?? ""
+      let token = item.token
+      let latest = item.version
+      let target = item.artifacts?.first(where: \.hasApp)?.target ?? ""
       let path = validAppPath(target) ? target : ""
       let name =
         path.isEmpty
-        ? (item["name"] as? [String])?.first ?? token
+        ? item.name?.first ?? token
         : URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
-      let tap = item["tap"] as? String ?? "homebrew/cask"
+      let tap = item.tap ?? "homebrew/cask"
       let full = tap == "homebrew/cask" ? token : tap + "/" + token
-      guard seen.insert(token).inserted, (item["full_token"] as? String ?? full) == full else {
+      guard seen.insert(token).inserted, (item.fullToken ?? full) == full else {
         throw Failure(
           message: "Ambiguous cask identity for " + token + ". Review brew list --cask --full-name."
         )
       }
       let regular = standard.contains(token) || standard.contains(full)
-      let website = URL(string: item["homepage"] as? String ?? "")
+      let website = URL(string: item.homepage ?? "")
       inv.casks.append(
         Cask(
           id: token, name: name, installed: installed, latest: latest, path: path,
-          automatic: item["auto_updates"] as? Bool ?? false,
-          pinned: item["pinned"] as? Bool ?? false,
+          automatic: item.autoUpdates ?? false,
+          pinned: item.pinned ?? false,
           outdated: pending.contains(token) || pending.contains(full),
-          standardUpdate: regular, disabled: item["disabled"] as? Bool ?? false,
-          deprecated: item["deprecated"] as? Bool ?? false, qualified: full,
+          standardUpdate: regular, disabled: item.disabled ?? false,
+          deprecated: item.deprecated ?? false, qualified: full,
           homepage: website?.scheme == "https" && website?.host != nil ? website : nil))
       guard inv.casks.last?.valid == true else {
         throw Failure(message: "Invalid Homebrew cask name.")

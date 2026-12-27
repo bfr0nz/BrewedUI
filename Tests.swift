@@ -216,18 +216,23 @@ extension Checks {
     d.catalog.append(c)
     d.index()
     precondition(d.candidate(for: app) == nil)
+    func decodeCatalog(_ dict: [String: Any]) -> CatalogApp? {
+      let data = try! JSONSerialization.data(withJSONObject: dict)
+      let payload = try! JSONDecoder().decode(CaskPayload.self, from: data)
+      return CatalogApp(payload)
+    }
     var invalid = row
     invalid["homepage"] = "https://"
-    precondition(CatalogApp(invalid)?.homepage == nil)
+    precondition(decodeCatalog(invalid)?.homepage == nil)
     invalid = row
     invalid["tap"] = "other/tap"
-    precondition(CatalogApp(invalid) == nil)
+    precondition(decodeCatalog(invalid) == nil)
     invalid = row
     invalid["disabled"] = true
-    precondition(CatalogApp(invalid) == nil)
+    precondition(decodeCatalog(invalid) == nil)
     invalid = row
     invalid["artifacts"] = [["pkg": ["Demo.pkg"]]]
-    precondition(CatalogApp(invalid) == nil)
+    precondition(decodeCatalog(invalid) == nil)
     let userApps = FileManager.default.homeDirectoryForCurrentUser
       .appendingPathComponent("Applications/Demo.app").path
     precondition(Brew.validAppPath("/Applications/Demo.app"))

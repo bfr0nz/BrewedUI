@@ -1,5 +1,5 @@
 import AppKit
-import Combine
+import Observation
 import ServiceManagement
 import UserNotifications
 
@@ -23,25 +23,25 @@ enum Frequency: Int, CaseIterable {
   }
 }
 
-@MainActor final class Schedule: ObservableObject {
-  private let defaults: UserDefaults
-  private var timer: Task<Void, Never>?
-  private var wake: AnyCancellable?
-  private var anchor = Date()
-  private weak var library: Library?
-  @Published private(set) var next: Date?
-  @Published var frequency: Frequency {
+@MainActor @Observable final class Schedule {
+  @ObservationIgnored private let defaults: UserDefaults
+  @ObservationIgnored private var timer: Task<Void, Never>?
+  @ObservationIgnored private var wake: (any NSObjectProtocol)?
+  @ObservationIgnored private var anchor = Date()
+  @ObservationIgnored private weak var library: Library?
+  private(set) var next: Date?
+  var frequency: Frequency {
     didSet {
       defaults.set(frequency.rawValue, forKey: "hours")
       reschedule()
     }
   }
-  @Published var onLaunch: Bool { didSet { defaults.set(onLaunch, forKey: "onLaunch") } }
-  @Published var count: Bool { didSet { defaults.set(count, forKey: "showCount") } }
-  @Published var alerts: Bool { didSet { defaults.set(alerts, forKey: "alerts") } }
-  @Published var permission: UNAuthorizationStatus = .notDetermined
-  @Published var login: SMAppService.Status = .notRegistered
-  @Published var issue = ""
+  var onLaunch: Bool { didSet { defaults.set(onLaunch, forKey: "onLaunch") } }
+  var count: Bool { didSet { defaults.set(count, forKey: "showCount") } }
+  var alerts: Bool { didSet { defaults.set(alerts, forKey: "alerts") } }
+  var permission: UNAuthorizationStatus = .notDetermined
+  var login: SMAppService.Status = .notRegistered
+  var issue = ""
   init(defaults: UserDefaults = .standard) {
     self.defaults = defaults
     frequency = Frequency(rawValue: defaults.object(forKey: "hours") as? Int ?? 6) ?? .sixHours
@@ -53,13 +53,14 @@ enum Frequency: Int, CaseIterable {
   func start(_ model: Library) {
     guard library == nil else { return }
     library = model
-    wake = NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
-      .sink { [weak self] _ in
-        Task { @MainActor in
-          self?.library?.resumeTimer()
-          self?.reschedule(minDelay: 15)
-        }
+    wake = NSWorkspace.shared.notificationCenter.addObserver(
+      forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+    ) { [weak self] _ in
+      Task { @MainActor in
+        self?.library?.resumeTimer()
+        self?.reschedule(minDelay: 15)
       }
+    }
     if frequency != .manual && onLaunch { model.perform() } else { model.perform(cached: true) }
   }
   func completed(at date: Date = Date()) {

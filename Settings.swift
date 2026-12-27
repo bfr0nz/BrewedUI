@@ -3,8 +3,8 @@ import SwiftUI
 import UserNotifications
 
 struct UpdateSettings: View {
-  @ObservedObject var schedule: Schedule
-  @ObservedObject var library: Library
+  @Bindable var schedule: Schedule
+  let library: Library
   @Environment(\.scenePhase) private var phase
   var body: some View {
     Form {

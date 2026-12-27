@@ -1,5 +1,5 @@
-import Combine
 import Foundation
+import Observation
 
 enum Page: String, CaseIterable {
   case installed = "Installed"
@@ -23,7 +23,7 @@ enum Page: String, CaseIterable {
     }
   }
 }
-@MainActor final class Library: ObservableObject {
+@MainActor @Observable final class Library {
   let schedule: Schedule
   let live: Bool
   init(live: Bool = false, schedule: Schedule = Schedule()) {
@@ -39,29 +39,29 @@ enum Page: String, CaseIterable {
       schedule.start(self)
     }
   }
-  @Published var discovery = Discovery()
-  @Published var catalogMode = false
-  @Published var discoveryMessage = ""
-  @Published var holds = Holds()
-  @Published var selected = Set<String>()
-  @Published var jobs = [Job]()
-  @Published var health: Health?
-  @Published var snoozing: Cask?
-  var resumeTask: Task<Void, Never>?
-  @Published var inv = Inventory()
-  @Published var page = Page.installed
-  @Published var query = ""
-  @Published var busy = ""
-  @Published var quick: Command? { didSet { if quick == nil && live { schedule.reschedule() } } }
-  @Published var command: Command? {
+  var discovery = Discovery()
+  var catalogMode = false
+  var discoveryMessage = ""
+  var holds = Holds()
+  var selected = Set<String>()
+  var jobs = [Job]()
+  var health: Health?
+  var snoozing: Cask?
+  @ObservationIgnored var resumeTask: Task<Void, Never>?
+  var inv = Inventory()
+  var page = Page.installed
+  var query = ""
+  var busy = ""
+  var quick: Command? { didSet { if quick == nil && live { schedule.reschedule() } } }
+  var command: Command? {
     didSet { if command == nil && live { schedule.reschedule() } }
   }
-  @Published var log = ""
-  @Published var problem = ""
-  @Published var mode = UserDefaults.standard.string(forKey: "mode") ?? "Homebrew" {
+  var log = ""
+  var problem = ""
+  var mode = UserDefaults.standard.string(forKey: "mode") ?? "Homebrew" {
     didSet { UserDefaults.standard.set(mode, forKey: "mode") }
   }
-  @Published var overrides =
+  var overrides =
     UserDefaults.standard.dictionary(forKey: "rules") as? [String: String] ?? [:]
   var global: Bool { inv.forcedGlobal || (mode == "Homebrew" ? inv.global : mode == "Greedy") }
   func greedy(_ c: Cask) -> Bool {
