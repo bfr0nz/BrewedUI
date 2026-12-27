@@ -7,6 +7,10 @@ test "$HOMEBREW_NO_AUTO_UPDATE" = 1 && test "$HOMEBREW_NO_ANALYTICS" = 1 || exit
 echo "$*" >> calls
 case "$1" in
 config)
+  if [[ -f hang ]]; then
+    sleep 30
+    exit 0
+  fi
   if [[ -f flood ]]; then
     head -c 200000 /dev/zero >&2
     head -c 200000 /dev/zero

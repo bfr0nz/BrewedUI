@@ -80,17 +80,21 @@ import Foundation
     let model = Library()
     model.inv.casks = list
     model.inv.checked = Date()
-    model.overrides = ["regular": "Greedy", "self-updating": "Greedy", "rolling": "Greedy"]
-    model.mode = "Latest"
+    model.overrides = ["regular": .greedy, "self-updating": .greedy, "rolling": .greedy]
+    model.mode = .latest
     model.overrides = [:]
     precondition(model.ready.map(\.id) == ["regular", "rolling"])
-    model.mode = "Self-updating"
+    model.mode = .selfUpdating
     precondition(model.ready.map(\.id) == ["regular", "self-updating"])
-    model.mode = "Standard"
+    model.mode = .standard
     model.inv.forcedList = ["self-updating"]
     precondition(model.greedy(list[1]))
     model.inv.forcedList = []
-    model.mode = "Greedy"
+    model.mode = .greedy
+    precondition(BrewCommand.config.readOnlyTimeout != nil)
+    precondition(BrewCommand.outdated.readOnlyTimeout != nil)
+    precondition(BrewCommand.update.readOnlyTimeout == nil)
+    precondition(BrewCommand.cleanup.readOnlyTimeout == nil)
     model.selected = ["regular", "pinned", "current"]
     precondition(model.selectedReady.map(\.id) == ["regular"])
     model.hold(list[0], skip: true)

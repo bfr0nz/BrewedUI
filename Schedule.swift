@@ -26,7 +26,7 @@ enum Frequency: Int, CaseIterable {
 @MainActor @Observable final class Schedule {
   @ObservationIgnored private let defaults: UserDefaults
   @ObservationIgnored private var timer: Task<Void, Never>?
-  @ObservationIgnored private var wake: (any NSObjectProtocol)?
+  @ObservationIgnored nonisolated(unsafe) private var wake: (any NSObjectProtocol)?
   @ObservationIgnored private var anchor = Date()
   @ObservationIgnored private weak var library: Library?
   private(set) var next: Date?
@@ -48,6 +48,10 @@ enum Frequency: Int, CaseIterable {
     onLaunch = defaults.object(forKey: "onLaunch") as? Bool ?? true
     count = defaults.object(forKey: "showCount") as? Bool ?? true
     alerts = defaults.object(forKey: "alerts") as? Bool ?? true
+  }
+
+  deinit {
+    if let wake { NSWorkspace.shared.notificationCenter.removeObserver(wake) }
   }
 
   func start(_ model: Library) {

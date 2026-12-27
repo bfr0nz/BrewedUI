@@ -126,7 +126,7 @@ struct Dashboard: View {
         } label: {
           VStack(alignment: .leading, spacing: 6) {
             Label(
-              "Greedy \(library.mode == "Latest" || library.mode == "Self-updating" ? "partial" : library.global ? "on" : "off")",
+              "Greedy \(library.mode == .latest || library.mode == .selfUpdating ? "partial" : library.global ? "on" : "off")",
               systemImage: "slider.horizontal.3"
             )
             .fontWeight(.semibold)
@@ -206,8 +206,8 @@ struct Dashboard: View {
         Text("BrewedUI default").font(.headline)
         Spacer()
         Picker("", selection: $library.mode) {
-          ForEach(["Homebrew", "Standard", "Self-updating", "Latest", "Greedy"], id: \.self) {
-            Text($0)
+          ForEach(GreedyMode.allCases, id: \.self) {
+            Text($0.rawValue).tag($0)
           }
         }.pickerStyle(.menu).labelsHidden().frame(width: 165).disabled(library.inv.forcedGlobal)
       }
@@ -216,9 +216,9 @@ struct Dashboard: View {
           + (library.inv.greedy.isEmpty
             ? "None" : library.inv.greedy.sorted().joined(separator: ", "))
       ).fontWeight(.medium)
-      if library.mode == "Self-updating" || library.mode == "Latest" {
+      if library.mode == .selfUpdating || library.mode == .latest {
         Text(
-          library.mode == "Latest"
+          library.mode == .latest
             ? "Latest adds only unversioned casks to standard results."
             : "Self-updating adds only versioned auto-updating casks to standard results."
         ).font(.callout)
@@ -347,7 +347,7 @@ struct Dashboard: View {
                   ? " · File"
                   : library.overrides[c.id] != nil
                     ? " · Custom"
-                    : library.mode == "Homebrew" && library.inv.greedy.contains(c.id)
+                    : library.mode == .homebrew && library.inv.greedy.contains(c.id)
                       ? " · Per app" : " · Global"))
           }.menuStyle(.borderlessButton).fixedSize()
         }
@@ -383,17 +383,16 @@ struct Dashboard: View {
       Actions(library: library, c: c)
     }.padding(.horizontal, 9).frame(height: 58)
   }
-  func binding(_ c: Cask) -> Binding<String> {
+  func binding(_ c: Cask) -> Binding<OverrideMode> {
     Binding(
-      get: { library.overrides[c.id] ?? "Inherit" },
+      get: { library.overrides[c.id] ?? .inherit },
       set: { value in
-        library.overrides[c.id] = value == "Inherit" ? nil : value
-        UserDefaults.standard.set(library.overrides, forKey: "rules")
+        library.overrides[c.id] = value == .inherit ? nil : value
       })
   }
   func rulePicker(_ c: Cask) -> some View {
-    ForEach(["Inherit", "Standard", "Greedy"], id: \.self) { value in
-      Text(value).tag(value)
+    ForEach(OverrideMode.allCases, id: \.self) { value in
+      Text(value.rawValue).tag(value)
     }
   }
 }

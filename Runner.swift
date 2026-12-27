@@ -33,6 +33,13 @@ enum BrewCommand: Sendable {
         + targets.map(\.target)
     }
   }
+  var readOnlyTimeout: Duration? {
+    switch self {
+    case .standard, .outdated: .seconds(180)
+    case .config, .installed, .inspect, .doctor, .missing, .unused, .preview, .cache: .seconds(60)
+    case .update, .upgrade, .install, .pin, .cleanup: nil
+    }
+  }
   func validate() throws {
     if case .inspect(let token) = self, !Brew.validToken(token) {
       throw Brew.Failure(message: "Invalid cask token.")
@@ -166,12 +173,33 @@ extension Brew {
       completion.yield(task.terminationStatus)
       completion.finish()
     }
+    let box = ProcessBox(p)
     try p.run()
-    async let stdout = drain(output.fileHandleForReading, limit: json ? 32 * 1024 * 1024 : 131072)
-    async let stderr = drain(errors.fileHandleForReading, limit: 131072)
-    let ((result, overflow), (details, errOverflow)) = await (stdout, stderr)
-    var iterator = exit.makeAsyncIterator()
-    guard let status = await iterator.next() else {throw Failure(message:"Homebrew ended without an exit status.")}
+    let watchdog: Task<Void, Never>? = command.readOnlyTimeout.map { limit in
+      Task {
+        do { try await Task.sleep(for: limit) } catch { return }
+        box.timeout()
+      }
+    }
+    defer { watchdog?.cancel() }
+    let ((result, overflow), (details, errOverflow), status) = await withTaskCancellationHandler {
+      async let stdout = drain(output.fileHandleForReading, limit: json ? 32 * 1024 * 1024 : 131072)
+      async let stderr = drain(errors.fileHandleForReading, limit: 131072)
+      let out = await stdout
+      let err = await stderr
+      var iterator = exit.makeAsyncIterator()
+      let code = await iterator.next()
+      return (out, err, code)
+    } onCancel: {
+      box.terminate()
+    }
+    if box.didTimeout {
+      throw Failure(message: "brew \(args.joined(separator: " ")) timed out.")
+    }
+    if Task.isCancelled {
+      throw CancellationError()
+    }
+    guard let status else { throw Failure(message: "Homebrew ended without an exit status.") }
     let notice = overflow || errOverflow ? "\n[Output truncated]" : ""
     guard status == 0 else {
       throw Failure(
@@ -184,5 +212,36 @@ extension Brew {
     }
     if json && overflow { throw Failure(message: "Homebrew inventory exceeded 32 MiB.") }
     return json ? result : result + details + notice
+  }
+}
+
+private final class ProcessBox: @unchecked Sendable {
+  private let lock = NSLock()
+  private let process: Process
+  private var timedOut = false
+
+  init(_ process: Process) {
+    self.process = process
+  }
+
+  var didTimeout: Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return timedOut
+  }
+
+  func timeout() {
+    lock.lock()
+    timedOut = true
+    let running = process.isRunning
+    lock.unlock()
+    if running { process.terminate() }
+  }
+
+  func terminate() {
+    lock.lock()
+    let running = process.isRunning
+    lock.unlock()
+    if running { process.terminate() }
   }
 }

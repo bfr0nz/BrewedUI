@@ -154,7 +154,24 @@ import Foundation
     try put("flood")
     let output = try await Brew.run(.config)
     precondition(output.contains("[Output truncated]") && output.utf8.count < 263000)
-    print("PASS offline catalog, cached fallback, concurrent large output and truncation")
+    try remove("flood")
+    try put("hang")
+    let start = Date()
+    let task = Task { try await Brew.run(.config) }
+    try await Task.sleep(for: .milliseconds(100))
+    task.cancel()
+    let cancelled: Bool
+    do {
+      _ = try await task.value
+      cancelled = false
+    } catch is CancellationError {
+      cancelled = true
+    } catch {
+      cancelled = true
+    }
+    precondition(cancelled && Date().timeIntervalSince(start) < 5)
+    try remove("hang")
+    print("PASS offline catalog, cached fallback, concurrent large output, truncation and cancellation")
     print(
       "PASS diagnostics, confirmed cleanup, duplicate prevention, changed bundle rejection, adoption and rescan"
     )

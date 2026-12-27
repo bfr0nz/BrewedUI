@@ -87,8 +87,11 @@ extension Library {
     resumeTask?.cancel()
     let expired = holds.until.filter { $0.value <= Date() }.map(\.key)
     for key in expired { holds.until[key] = nil }
-    if !expired.isEmpty && inv.checked != nil && live && idle {
-      Task { await schedule.notify(ready) }
+    if !expired.isEmpty && live {
+      UserDefaults.standard.set(try? JSONEncoder().encode(holds), forKey: "holds")
+      if inv.checked != nil && idle {
+        Task { await schedule.notify(ready) }
+      }
     }
     guard let date = holds.until.values.min() else { return }
     resumeTask = Task { [weak self] in

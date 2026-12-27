@@ -1,6 +1,18 @@
 import Foundation
 import Observation
 
+enum GreedyMode: String, CaseIterable, Sendable {
+  case homebrew = "Homebrew"
+  case standard = "Standard"
+  case selfUpdating = "Self-updating"
+  case latest = "Latest"
+  case greedy = "Greedy"
+}
+enum OverrideMode: String, CaseIterable, Sendable {
+  case inherit = "Inherit"
+  case standard = "Standard"
+  case greedy = "Greedy"
+}
 enum Page: String, CaseIterable {
   case installed = "Installed"
   case discover = "Discover"
@@ -58,18 +70,26 @@ enum Page: String, CaseIterable {
   }
   var log = ""
   var problem = ""
-  var mode = UserDefaults.standard.string(forKey: "mode") ?? "Homebrew" {
-    didSet { UserDefaults.standard.set(mode, forKey: "mode") }
+  var mode =
+    UserDefaults.standard.string(forKey: "mode").flatMap(GreedyMode.init(rawValue:)) ?? .homebrew
+  {
+    didSet { if live { UserDefaults.standard.set(mode.rawValue, forKey: "mode") } }
   }
-  var overrides =
-    UserDefaults.standard.dictionary(forKey: "rules") as? [String: String] ?? [:]
-  var global: Bool { inv.forcedGlobal || (mode == "Homebrew" ? inv.global : mode == "Greedy") }
+  var overrides: [String: OverrideMode] = {
+    let saved = UserDefaults.standard.dictionary(forKey: "rules") as? [String: String] ?? [:]
+    return saved.compactMapValues(OverrideMode.init(rawValue:))
+  }() {
+    didSet {
+      if live { UserDefaults.standard.set(overrides.mapValues(\.rawValue), forKey: "rules") }
+    }
+  }
+  var global: Bool { inv.forcedGlobal || (mode == .homebrew ? inv.global : mode == .greedy) }
   func greedy(_ c: Cask) -> Bool {
     if inv.forced(c) { return true }
-    if let rule = overrides[c.id] { return rule == "Greedy" }
-    if mode == "Self-updating" { return c.automatic && c.latest != "latest" }
-    if mode == "Latest" { return c.latest == "latest" }
-    return global || (mode == "Homebrew" && inv.greedy.contains(c.id))
+    if let rule = overrides[c.id] { return rule == .greedy }
+    if mode == .selfUpdating { return c.automatic && c.latest != "latest" }
+    if mode == .latest { return c.latest == "latest" }
+    return global || (mode == .homebrew && inv.greedy.contains(c.id))
   }
   func eligible(_ c: Cask) -> Bool { c.isEligible(greedy: greedy(c)) && holds.status(c) == nil }
   var ready: [Cask] { inv.checked == nil ? [] : inv.casks.filter(eligible) }

@@ -112,6 +112,8 @@ struct Review: View {
   var compact = false
   var cancel: () -> Void
   var confirm: () -> Void
+  @LocalState private var runningTargets = [String]()
+  @LocalState private var existingRunning = false
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
       Text(action.title + "?").font(.title2.bold())
@@ -120,10 +122,9 @@ struct Review: View {
         Text("Homebrew is configured to leave running apps open. Close them first.")
           .foregroundStyle(amber)
       }
-      let running = action.targets.filter(\.isRunning)
-      if !running.isEmpty {
+      if !runningTargets.isEmpty {
         Label(
-          "Running now · " + running.map(\.name).joined(separator: ", "),
+          "Running now · " + runningTargets.joined(separator: ", "),
           systemImage: "exclamationmark.triangle.fill"
         ).foregroundStyle(amber).fixedSize(horizontal: false, vertical: true)
       }
@@ -137,9 +138,7 @@ struct Review: View {
             if let app = plan.existing {
               Text(app.path + " · " + app.version)
               Text("Bundle ID · " + app.bundleID)
-              if NSWorkspace.shared.runningApplications.contains(where: {
-                $0.bundleIdentifier == app.bundleID
-              }) {
+              if existingRunning {
                 Text("Running now · Quit the app before adopting.").foregroundStyle(amber)
               }
             }
@@ -161,6 +160,16 @@ struct Review: View {
           !library.busy.isEmpty)
       }
     }.padding(compact ? 16 : 24).frame(width: compact ? 360 : 500)
+      .task(id: action.id) {
+        runningTargets = action.targets.filter(\.isRunning).map(\.name)
+        if case .install(let plan, _) = action.operation, let app = plan.existing {
+          existingRunning = NSWorkspace.shared.runningApplications.contains {
+            $0.bundleIdentifier == app.bundleID
+          }
+        } else {
+          existingRunning = false
+        }
+      }
   }
 }
 
