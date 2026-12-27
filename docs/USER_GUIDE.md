@@ -75,7 +75,7 @@ Opening Health runs diagnostics. The dashboard shows the Homebrew runtime, cache
 
 ## Automatic checks
 
-Settings defaults to checks on launch and every six hours. Choose hourly, daily, weekly or manual only. A manual check resets the timer. In manual mode or with launch checks disabled, startup reads installed metadata and marks statuses unchecked. Closing the window keeps checks running. Quitting stops them. Launch at login is optional and managed through macOS Login Items.
+Settings defaults to checks on launch and every six hours. Choose hourly, daily, weekly or manual only. A manual check resets the timer, and overdue checks wait briefly after waking from sleep before contacting Homebrew. In manual mode or with launch checks disabled, startup reads installed metadata and marks statuses unchecked. Closing the window keeps checks running. Quitting stops them. Launch at login is optional and managed through macOS Login Items.
 
 The first outdated query allows an API refresh on Homebrew’s cache interval. The greedy update check can download unversioned artifacts for comparison even when an app is excluded from upgrades. Local taps may require Update Homebrew. Neither brew update nor brew upgrade runs on a timer. Checks pause during command confirmation and resume when dismissed.
 

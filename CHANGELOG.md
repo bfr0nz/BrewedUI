@@ -2,6 +2,22 @@
 
 These milestones describe the source in this repository. Version numbers refer to the app, not downloadable installers.
 
+## Unreleased
+
+### Hardening and reliability
+
+- Validate both `/Applications` and `~/Applications` app paths for installed casks so adopted user-folder apps display icons and running-app warnings.
+- Launch the symlink-resolved Homebrew binary after checking executable and parent directory permissions, standardize inherited `XDG_CONFIG_HOME`, and require a valid host on `https` publisher links.
+- Stream-cap the official cask catalog download at 64 MiB while restricting redirects to the official HTTPS host, and preserve the in-memory catalog on transient Homebrew inventory errors.
+- Add a brief grace delay after waking from sleep before running overdue update checks, align button disabled states with the shared idle guard, and keep cached-launch activity entries without overwriting earlier logs.
+
+### Native Apple Silicon architecture
+
+- Migrate shared state and scheduling from Combine/`ObservableObject` to Swift's `@Observable` framework for fine-grained view updates.
+- Upgrade the main window to a native `NavigationSplitView` sidebar with keyboard navigation, badges and descriptive menu bar VoiceOver labels.
+- Switch Homebrew inventory, outdated checks and catalog parsing to typed `Codable` models, precompute adoption candidates and cache local app icons.
+- Replace `sed` source patching in isolated integration tests with a compile-time `TEST_FIXTURE` flag (zero runtime overrides in the shipping binary).
+
 ## 0.5.0 · Discover and install
 
 ### Discover

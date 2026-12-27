@@ -38,7 +38,7 @@ BrewedUI is a native SwiftUI cask manager for Apple Silicon Macs. Find apps you 
 
 ## Built for Apple Silicon
 
-- **Native first.** Swift 6, SwiftUI and AppKit compile to ARM64. The dashboard and menu bar share one queue. Scheduled checks sleep between runs and need no separate daemon.
+- **Native first.** Swift 6, SwiftUI (`@Observable` and `NavigationSplitView`) and AppKit compile directly to ARM64. The dashboard and menu bar share one queue. Scheduled checks sleep with timer tolerance between runs and need no separate daemon.
 - **Privacy first.** No account, app analytics or tracking. Preferences stay on your Mac. BrewedUI asks Homebrew to disable analytics for the commands it runs.
 - **You decide.** Set greedy updates globally or per app, see when a target is running, and inspect each command. Retry a failed upgrade without repeating the others.
 
